@@ -63,7 +63,7 @@ export class Spray {
       }
     }
     this.points.geometry.attributes.position.needsUpdate = true;
-    this.points.material.uniforms.uPx.value = this.ctx.renderer.domElement.height;
+    this.points.material.uniforms.uPx.value = this.ctx.size.y;
   }
 
   dispose() {

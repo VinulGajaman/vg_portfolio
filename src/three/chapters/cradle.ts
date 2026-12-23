@@ -214,7 +214,7 @@ export class Cradle implements Chapter {
 
   prerender() {
     const { renderer } = this.ctx;
-    renderer.getDrawingBufferSize(this.size);
+    this.size.copy(this.ctx.size);
     if (this.mirror.target.width !== Math.round(this.size.x * this.mirror.scale)) this.mirror.setSize(this.size.x, this.size.y);
     renderer.setClearColor(0, 1);
     this.mirror.render(renderer, this.scene, this.camera, [this.floor]);

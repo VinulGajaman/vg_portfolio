@@ -1121,6 +1121,12 @@ html.has-cursor [data-cursor="play"] * {
   height: 100lvh;
   pointer-events: none;
   visibility: hidden;
+  /* Whoever is quicker than the 3D world sees it fade in. */
+  opacity: 0;
+  transition: opacity 0.9s;
+}
+.journey-ready .journey-canvas {
+  opacity: 1;
 }
 .journey-section {
   position: relative;

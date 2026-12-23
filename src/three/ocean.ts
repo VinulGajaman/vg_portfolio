@@ -143,6 +143,10 @@ export class Ocean {
     this.light(0);
   }
 
+  get passes() {
+    return [this.mWaves, this.mHeaven];
+  }
+
   advance(dt: number) {
     this.time += dt;
     this.u.uTime.value = this.time;

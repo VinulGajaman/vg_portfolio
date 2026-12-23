@@ -1,4 +1,4 @@
-import type { PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from "three";
+import type { Material, PerspectiveCamera, Scene, Texture, Vector2, Vector3, WebGLRenderer } from "three";
 import type { Rapier } from "./physics/fluid-bodies";
 
 export type Tier = "high" | "low";
@@ -9,7 +9,10 @@ export type Pointer = { x: number; y: number; vx: number; vy: number; active: nu
 export type Ctx = {
   renderer: WebGLRenderer;
   tier: Tier;
-  rapier: Rapier;
+  /** Only for chapters/tank.ts, which is not in use: a large library, so it is not loaded. */
+  rapier?: Rapier;
+  /** The scene is drawn with so many pixels; the canvas may have more. */
+  size: Vector2;
   pointer: Pointer;
   textures: Record<string, Texture>;
   /** Portrait screens: 1, wide screens: 0. */
@@ -37,6 +40,10 @@ export interface Chapter {
   /** First frame after being away. */
   enter?(p: number): void;
   dispose?(): void;
+  /** Fine print, drawn over the finished picture with every pixel of the screen. */
+  readonly overlay?: Scene;
+  /** Full-screen shaders of its extra passes, so that the driver can make them beforehand. */
+  readonly passes?: Material[];
   /** A chapter made of several scenes, of which `scene` and `camera` are the one that is on. */
   readonly parts?: Chapter[];
 }

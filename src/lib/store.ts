@@ -10,6 +10,8 @@ export type UIState = {
   menuOpen: boolean;
   /** Preloader is on screen. */
   preloader: boolean;
+  /** The splash is still, waiting for Enter. */
+  waiting: boolean;
   /** A page transition cover is running. */
   transitioning: boolean;
   /**
@@ -26,6 +28,7 @@ export type UIState = {
 const initial: UIState = {
   menuOpen: false,
   preloader: false,
+  waiting: false,
   transitioning: false,
   introReady: false,
   introId: 0,

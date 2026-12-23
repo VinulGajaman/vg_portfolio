@@ -155,7 +155,7 @@ export class Tank implements Chapter {
     snow.frustumCulled = false;
     scene.add(snow);
 
-    this.world = new FluidWorld(ctx.rapier, low ? 1 / 60 : 1 / 120);
+    this.world = new FluidWorld(ctx.rapier!, low ? 1 / 60 : 1 / 120);
     this.world.surface = 100;
     for (let i = 0; i < n; i++) {
       this.home.push(new Vector3());

@@ -126,7 +126,7 @@ export class Shaft implements Chapter {
     const cam = this.camera;
     const { pointer, portrait } = this.ctx;
     this.u.uTime.value = time;
-    this.bub.uniforms.uPx.value = this.ctx.renderer.domElement.height;
+    this.bub.uniforms.uPx.value = this.ctx.size.y;
     const n = this.rings.length;
     // Handover in ends at 1/6, out starts at 5/6. Dwell at each ring.
     const k = Math.min(n - 0.001, Math.max(0, ((p - 1 / 6) / (4 / 6)) * n));

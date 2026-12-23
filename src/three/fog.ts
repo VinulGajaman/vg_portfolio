@@ -159,6 +159,10 @@ export class Fog {
     };
   }
 
+  get passes() {
+    return Object.values(this.m);
+  }
+
   /** Two pictures of the fog for whatever is drawn: before the rock, before water and sky. */
   get textures(): Texture[] {
     return this.seen.textures;

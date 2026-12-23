@@ -4,9 +4,9 @@
  * under far ahead, and its wave wakes the giant (chapters/tale.ts). Lengths in metres.
  */
 import {
-  BufferGeometry, Euler, Float32BufferAttribute, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PerspectiveCamera, Quaternion, RGFormat, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
+  BufferGeometry, CustomBlending, DoubleSide, Euler, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Quaternion, RGFormat, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, ZeroFactor,
 } from "three";
-import { BALL, type Liquid, LIQUID, MANY, thick, VIEW } from "../liquid";
+import { BALL, type Liquid, LIQUID, MANY, NAMES, thick, VIEW } from "../liquid";
 import { air, NOISE, type Ocean, SEA, SKY } from "../ocean";
 import { inscribe, type SkillSet } from "../slabs";
 import type { Chapter, Ctx } from "../types";
@@ -33,6 +33,7 @@ type Key = { p: number; at: Vector3; to: Vector3; still?: boolean };
 export class BlackDrop implements Chapter {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(38, 1, 0.06, 1200);
+  readonly overlay = new Scene();
   readonly fov = 38;
   held = false;
   /** Followed scroll position, in sixths. */
@@ -46,6 +47,7 @@ export class BlackDrop implements Chapter {
   readonly pole = new Vector3();
   readonly u;
   private view: Mesh<BufferGeometry, ShaderMaterial>;
+  private names: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private prints: WebGLRenderTarget[];
   private keys: Key[] = [];
   private shape = -1;
@@ -53,7 +55,6 @@ export class BlackDrop implements Chapter {
   private far = 20;
   private hand = 0;
   private fresh = true;
-  private low: boolean;
   private want = { at: new Vector3(), n: new Vector3(0, 0, 1) };
   private n = new Vector3(0, 0, 1);
   private pv = new Vector3();
@@ -78,8 +79,8 @@ export class BlackDrop implements Chapter {
   readonly out = new Vector3();
 
   constructor(private ctx: Ctx, private ocean: Ocean, readonly liquid: Liquid, private groups: SkillSet[], private flips: boolean) {
-    const low = (this.low = ctx.tier === "low");
-    const N = low ? 768 : 1024;
+    const low = ctx.tier === "low";
+    const N = 1024;
     this.prints = TOLD.map(() => new WebGLRenderTarget(N, N, { type: HalfFloatType, format: RGFormat, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: low ? 4 : 8 }));
     this.u = { ...ocean.u, ...liquid.s, uEye: { value: this.camera.position }, uInv: { value: new Matrix4() }, uCam: { value: new Matrix4() } };
     const tri = new BufferGeometry();
@@ -91,10 +92,32 @@ export class BlackDrop implements Chapter {
     }));
     this.view.frustumCulled = false;
     this.scene.add(this.view);
+    // Nine sheets, one for each ball; a whole page needs only the first.
+    const n = 26;
+    const sheet = new InstancedBufferGeometry();
+    const at = new Float32Array((n + 1) ** 2 * 3);
+    const index: number[] = [];
+    for (let y = 0; y <= n; y++)
+      for (let x = 0; x <= n; x++) {
+        const i = y * (n + 1) + x;
+        at.set([x / n - 0.5, y / n - 0.5, 0], i * 3);
+        if (x < n && y < n) index.push(i, i + 1, i + n + 1, i + 1, i + n + 2, i + n + 1);
+      }
+    sheet.setAttribute("position", new Float32BufferAttribute(at, 3));
+    sheet.setAttribute("aCell", new InstancedBufferAttribute(Float32Array.from({ length: MANY }, (_, i) => i), 1));
+    sheet.setIndex(index);
+    sheet.instanceCount = MANY;
+    const names = new Mesh(sheet, new ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
+      uniforms: { ...this.u, uView: { value: new Vector2(1, 1) }, uAspect: { value: 1 }, uExposure: { value: 1 } }, vertexShader: NAMES.vertex, fragmentShader: NAMES.fragment,
+    }));
+    names.frustumCulled = false;
+    this.names = names;
+    this.overlay.add(names);
   }
 
   print(i: number) {
-    if (TOLD[i] !== undefined) inscribe(this.ctx.renderer, this.groups[TOLD[i]], this.low, this.prints[i], i === 2);
+    if (TOLD[i] !== undefined) inscribe(this.ctx.renderer, this.groups[TOLD[i]], this.prints[i], i === 2);
   }
 
   press() {
@@ -392,10 +415,14 @@ export class BlackDrop implements Chapter {
     const g = pages[on];
     liquid.page(g.at, g.n, g.wide, ss(from, a - 0.01, q) * (1 - ss(b + 0.003, b + 0.03, q)), this.glow[on], on === 2 ? 1 / this.far : 0);
     u.tText.value = this.prints[on].texture;
+    this.overlay.visible = liquid.s.uText.value.y > 0.45;
+    const { uView, uAspect } = this.names.material.uniforms;
+    this.ctx.renderer.getDrawingBufferSize(uView.value);
+    uAspect.value = cam.aspect;
     liquid.gait();
     u.uInv.value.copy(cam.projectionMatrixInverse);
     u.uCam.value.copy(cam.matrixWorld);
-    u.uPx.value = (2 * Math.tan((cam.fov * RAD) / 2)) / Math.max(1, this.ctx.renderer.getDrawingBufferSize(this.size).y);
+    u.uPx.value = (2 * Math.tan((cam.fov * RAD) / 2)) / Math.max(1, this.size.copy(this.ctx.size).y);
   }
 
   /** Near the hand the nine balls leave their places a little, each on a soft spring. */
@@ -423,6 +450,8 @@ export class BlackDrop implements Chapter {
   dispose() {
     this.view.geometry.dispose();
     this.view.material.dispose();
+    this.names.geometry.dispose();
+    this.names.material.dispose();
     for (const o of this.prints) o.dispose();
   }
 }

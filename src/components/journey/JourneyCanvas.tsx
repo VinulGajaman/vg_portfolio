@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { gsap, ScrollTrigger } from "@/lib/gsap";
 import { getScrollY } from "@/lib/scroll";
 import { useReducedMotion } from "@/lib/hooks";
+import { getUI, subscribeUI } from "@/lib/store";
 import type { Engine } from "@/three/engine";
 import { fromStory, toStory } from "@/three/script";
 
@@ -18,6 +19,21 @@ const smooth = (x: number) => {
   const t = Math.min(1, Math.max(0, x));
   return t * t * (3 - 2 * t);
 };
+
+/** Comes back when the splash stands still, or when it is over and the hero has made its entrance. */
+let since = 0;
+if (typeof window !== "undefined")
+  subscribeUI(() => {
+    const { introReady } = getUI();
+    since = introReady ? since || performance.now() : 0;
+  });
+async function quiet() {
+  for (;;) {
+    const ui = getUI();
+    if (ui.preloader ? ui.waiting : !ui.transitioning && since && performance.now() - since > 2600) return;
+    await new Promise((ok) => setTimeout(ok, 50));
+  }
+}
 
 type Beat = { el: HTMLElement; id: string; fill: [number, number] | null; from: number; to: number; top: number; height: number; shown: number; edge: number };
 
@@ -172,13 +188,11 @@ export function JourneyCanvas() {
     const low = window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 810 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
     const start = async () => {
       if (dead) return;
-      const probe = document.createElement("canvas").getContext("webgl2");
-      if (!probe) return off();
-      probe.getExtension("WEBGL_lose_context")?.loseContext();
+      if (typeof WebGL2RenderingContext === "undefined") return off();
       try {
         const { createJourney } = await import("@/three/create");
         if (dead) return;
-        const e = await createJourney(canvas, low ? "low" : "high");
+        const e = await createJourney(canvas, low ? "low" : "high", quiet);
         if (dead) return e.dispose();
         engine = e;
         onSize();

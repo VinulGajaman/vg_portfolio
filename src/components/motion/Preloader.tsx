@@ -92,6 +92,7 @@ export function Preloader() {
     const exit = () => {
       if (exiting || killed) return;
       exiting = true;
+      setUI({ waiting: false });
       const lift = { dark: 0, accent: 0 };
       const setClips = () => {
         panel.style.clipPath = slant(lift.dark);
@@ -136,7 +137,10 @@ export function Preloader() {
         .call(() => {
           if (box) box.style.pointerEvents = "auto";
         })
-        .fromTo(box, { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.9, ease: "expo.out" }, 0.55);
+        .fromTo(box, { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.9, ease: "expo.out" }, 0.55)
+        .call(() => {
+          if (!exiting) setUI({ waiting: true });
+        });
     };
 
     // Safety net: if anything hides the splash (display: none), never leave the hero waiting
@@ -194,7 +198,7 @@ export function Preloader() {
       gsap.ticker.remove(tick);
       rampTween.kill();
       window.clearTimeout(force);
-      setUI({ preloader: false });
+      setUI({ preloader: false, waiting: false });
       unlockScroll("preloader");
     };
   }, []);

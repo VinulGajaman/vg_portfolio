@@ -9,7 +9,7 @@ import {
   AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, CustomBlending, DynamicDrawUsage, GLSL3, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry,
   Matrix3, Mesh, NoBlending, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, RawShaderMaterial, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, WebGLRenderTarget, ZeroFactor,
 } from "three";
-import type { Chapter, Ctx, Tier } from "../types";
+import type { Chapter, Ctx } from "../types";
 import { Fullscreen } from "../post";
 import { PlanarMirror } from "../mirror";
 import { Ripples } from "../ripples";
@@ -36,8 +36,8 @@ const TIP = [[5.6, 4], [5.6, -4], [12.5, 1.8], [12.5, -1.8]];
 /** Seconds each slice keeps feeding its sheet of water. */
 const FEED = 0.5;
 
-export async function loadWhale(tier: Tier): Promise<BufferGeometry> {
-  const r = await fetch(`/models/whale${tier === "high" ? "" : "_s"}.bin`);
+export async function loadWhale(file: Promise<Response>): Promise<BufferGeometry> {
+  const r = await file;
   if (!r.ok) throw new Error(`whale: ${r.status}`);
   const b = await r.arrayBuffer();
   const [n, m] = new Int32Array(b, 0, 2);
@@ -449,7 +449,7 @@ export class Whale implements Chapter {
     s.tRip.value = this.ripples.texture;
     s.uWT.value += dt;
     s.uSwell.value = 1 + this.shake * 0.4;
-    this.sheet.material.uniforms.uSmall.value = s.uPx.value = (2 * Math.tan((this.camera.fov * RAD) / 2)) / Math.max(1, this.ctx.renderer.domElement.height);
+    this.sheet.material.uniforms.uSmall.value = s.uPx.value = (2 * Math.tan((this.camera.fov * RAD) / 2)) / Math.max(1, this.ctx.size.y);
   }
 
   /** Moon, its light and the camera: the first version's staging, with the moon kept behind the whale. */
@@ -940,7 +940,7 @@ export class Whale implements Chapter {
       this.i = 1 - this.i;
     }
     s.tPool.value = this.pool[this.i].texture;
-    const t = r.getDrawingBufferSize(this.size);
+    const t = this.size.copy(this.ctx.size);
     s.uRes.value.copy(t);
     const [w, h] = [Math.round(t.x * 0.5), Math.round(t.y * 0.5)];
     if (this.under.width !== w || this.under.height !== h) {

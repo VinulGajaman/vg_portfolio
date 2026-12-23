@@ -370,7 +370,7 @@ export class Shoal implements Chapter {
     u.uInv.value.copy(cam.projectionMatrixInverse);
     u.uCam.value.copy(cam.matrixWorld);
     u.uProj.value.copy(cam.projectionMatrix);
-    u.uPx.value = (2 * Math.tan((cam.fov * RAD) / 2)) / Math.max(1, this.ctx.renderer.domElement.height);
+    u.uPx.value = (2 * Math.tan((cam.fov * RAD) / 2)) / Math.max(1, this.ctx.size.y);
 
     // The shoal wanders, always in the picture.
     this.last.copy(this.mid);
@@ -687,9 +687,13 @@ export class Shoal implements Chapter {
     this.body.visible = !this.dry;
   }
 
+  get passes() {
+    return [...this.ocean.passes, this.mVol, this.mSoft];
+  }
+
   prerender() {
     const r = this.ctx.renderer;
-    const t = r.getDrawingBufferSize(this.size);
+    const t = this.size.copy(this.ctx.size);
     this.u.uRes.value.copy(t);
     // The haze is soft: 540 lines are plenty on any screen.
     const k = Math.min(this.ctx.tier === "low" ? 0.4 : 0.5, 540 / t.y);

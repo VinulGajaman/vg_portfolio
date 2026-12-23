@@ -117,11 +117,12 @@ function boot() {
   wantOn = pref.get() !== "off";
   audio = new Audio();
   audio.loop = true;
-  audio.preload = "auto";
+  // The whole file (2.7 MB) would get in the way of the page itself; it streams once it plays.
+  audio.preload = "metadata";
   audio.volume = 0;
-  // Desktop browsers preload; once playable, show the toggle. Playback itself waits for a user
+  // Once the file is known to be there, show the toggle. Playback itself waits for a user
   // gesture (browsers block audible autoplay), so the AudioContext is only created inside one.
-  audio.addEventListener("canplaythrough", () => {
+  audio.addEventListener("loadedmetadata", () => {
     if (state.ready) return;
     emit({ ready: true }); // the first click / tap (or the splash Enter) starts it
   });

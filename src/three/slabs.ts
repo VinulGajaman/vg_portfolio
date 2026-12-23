@@ -38,8 +38,8 @@ vec4 slabs(vec3 r,vec2 p,float sg){
 const QUAD = "in vec3 position; void main(){ gl_Position=vec4(position.xy,0.,1.); }";
 
 /** Cuts one group: heading and names in clean type, then the distance to the edge of the letters, all on the graphics card. */
-export function inscribe(r: WebGLRenderer, { label, items }: SkillSet, low: boolean, into: WebGLRenderTarget, grid = false) {
-  const S = low ? 1536 : 2048;
+export function inscribe(r: WebGLRenderer, { label, items }: SkillSet, into: WebGLRenderTarget, grid = false) {
+  const S = 2048;
   const M = S / WIDE;
   const c = document.createElement("canvas");
   c.width = c.height = S;
@@ -114,7 +114,7 @@ export class Slabs {
   private turn: number[];
 
   constructor(private low: boolean, private groups: SkillSet[], shared: Record<string, { value: unknown }>, lit: string) {
-    const N = low ? 768 : 1024;
+    const N = 1024;
     const rand = rng(41);
     this.slant = groups.map((_, i) => (i % 2 ? 1 : -1) * (0.14 + 0.2 * rand()));
     this.turn = groups.map(() => (rand() - 0.5) * 0.1);
@@ -178,7 +178,7 @@ export class Slabs {
   }
 
   print(r: WebGLRenderer, i: number) {
-    inscribe(r, this.groups[i], this.low, this.prints[i]);
+    inscribe(r, this.groups[i], this.prints[i]);
   }
 
   /**

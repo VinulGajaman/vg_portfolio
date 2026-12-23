@@ -6,7 +6,6 @@
 import type { SkillSet } from "../slabs";
 import { DROP_PART, fromStory, LENGTH, SCREENS } from "../script";
 import type { Ocean } from "../ocean";
-import type { Liquid } from "../liquid";
 import type { Chapter, Ctx } from "../types";
 import { damp, ss } from "../util";
 import { BlackDrop, LAST } from "./blackdrop";
@@ -29,9 +28,8 @@ export class Tale implements Chapter {
   on: "drop" | "giant" = "drop";
   private fresh = true;
 
-  constructor(ctx: Ctx, ocean: Ocean, liquid: Liquid, model: GiantModel, groups: SkillSet[], flips: boolean) {
-    liquid.prepare();
-    this.drop = new BlackDrop(ctx, ocean, liquid, groups, flips);
+  constructor(ctx: Ctx, ocean: Ocean, drop: BlackDrop, model: GiantModel, groups: SkillSet[]) {
+    this.drop = drop;
     this.giant = new Giant(ctx, ocean, model, CARVED.map((i) => groups[i]));
     this.parts = [this.drop, this.giant];
   }
@@ -41,6 +39,10 @@ export class Tale implements Chapter {
   }
   get scene() {
     return this.now.scene;
+  }
+  /** The sharp names of the drop. */
+  get overlay() {
+    return this.on === "drop" ? this.drop.overlay : undefined;
   }
   get camera() {
     return this.now.camera;

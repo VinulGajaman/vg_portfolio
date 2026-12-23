@@ -3,7 +3,7 @@
  * Only the current chapter is simulated and drawn, plus its neighbour during a handover.
  */
 import { NoToneMapping, PerspectiveCamera, SRGBColorSpace, Vector2, WebGLRenderer, type Object3D } from "three";
-import { Post, type Handover } from "./post";
+import { Fullscreen, Post, type Handover } from "./post";
 import type { Chapter, Ctx, JourneyEvent, Pointer } from "./types";
 import { toStory } from "./script";
 import { clamp, damp } from "./util";
@@ -23,15 +23,19 @@ export class Engine {
   private lastSeen = new Set<Slot>();
   private dpr = 1;
   private maxDpr: number;
+  /** Pixels of the canvas itself: fixed, so that fine print stays sharp whatever the scene behind it can afford. */
+  private view: number;
   private late = 0;
   private sum = 0;
   private count = 0;
   private calm = 0;
+  private patience = 240;
+  private least = 0.75;
   private top = Infinity;
   private end = 0;
   frames = 0;
 
-  constructor(readonly canvas: HTMLCanvasElement, base: Omit<Ctx, "renderer" | "pointer" | "portrait" | "emit">) {
+  constructor(readonly canvas: HTMLCanvasElement, base: Omit<Ctx, "renderer" | "size" | "pointer" | "portrait" | "emit">) {
     const low = base.tier === "low";
     this.renderer = new WebGLRenderer({ canvas, alpha: true, antialias: false, premultipliedAlpha: true, powerPreference: "high-performance", stencil: false, depth: false });
     this.renderer.toneMapping = NoToneMapping;
@@ -42,9 +46,14 @@ export class Engine {
     this.post = new Post(low ? 2 : 4);
     this.maxDpr = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 1.75);
     this.dpr = this.maxDpr;
+    this.least = low ? 0.9 : 0.75;
+    this.view = Math.max(this.maxDpr, Math.min(window.devicePixelRatio || 1, 2));
+    // Asking for errors makes the browser wait for the graphics card.
+    this.renderer.debug.checkShaderErrors = window.location.search.includes("debug");
     this.ctx = {
       ...base,
       renderer: this.renderer,
+      size: new Vector2(4, 4),
       pointer: this.pointer,
       portrait: 0,
       emit: (event: JourneyEvent, strength: number) => window.dispatchEvent(new CustomEvent("vg:journey", { detail: { event, strength } })),
@@ -104,9 +113,14 @@ export class Engine {
     const h = this.canvas.clientHeight;
     if (!w || !h) return;
     this.size.set(w, h);
-    this.renderer.setPixelRatio(this.dpr);
-    this.renderer.setSize(w, h, false);
-    this.post.setSize(Math.round(w * this.dpr), Math.round(h * this.dpr));
+    if (this.canvas.width !== Math.floor(w * this.view) || this.canvas.height !== Math.floor(h * this.view)) {
+      this.renderer.setPixelRatio(this.view);
+      this.renderer.setSize(w, h, false);
+    }
+    const { size } = this.ctx;
+    if (this.dpr === this.view) size.set(this.canvas.width, this.canvas.height);
+    else size.set(Math.round(w * this.dpr), Math.round(h * this.dpr));
+    this.post.setSize(size.x, size.y, this.dpr < this.view);
     this.ctx.portrait = clamp((1.15 - w / h) / 0.5);
     for (const s of this.slots) this.frame(s);
   }
@@ -179,6 +193,11 @@ export class Engine {
     if ((b?.into === "lens" || b?.into === "flip") && a) a.chapter.lens?.(this.post.lens);
     this.renderer.setClearColor(0, 0);
     this.post.output(this.renderer, this.time, cut ? 1 : mix, b?.into ?? "fade", intro);
+    const only = seen.size === 1 ? (a ?? b)!.chapter : null;
+    if (only?.overlay?.visible) {
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(only.overlay, only.camera);
+    }
     p.moved = false;
     this.adapt(dt);
     return true;
@@ -198,15 +217,17 @@ export class Engine {
       const mean = this.sum / Math.max(1, this.late);
       const behind = this.late > this.count * 0.7;
       this.late = this.count = this.sum = 0;
-      if (behind && this.dpr > 0.75) {
-        this.top = this.dpr = Math.max(0.75, this.dpr * clamp(Math.sqrt(0.0155 / mean), 0.7, 0.92));
+      if (behind && this.dpr > this.least) {
+        this.top = this.dpr = Math.max(this.least, this.dpr * clamp(Math.sqrt(0.0155 / mean), 0.7, 0.92));
+        // It has just been tried: longer until the next time.
+        this.patience = Math.min(4800, this.patience * 2);
         this.calm = 0;
         this.resize();
         return;
       }
     }
     // What was too much once is tried again only after a long quiet stretch.
-    if (this.calm > 1200 && this.top < this.maxDpr) {
+    if (this.calm > this.patience && this.top < this.maxDpr) {
       this.top = Math.min(this.maxDpr, this.dpr * 1.12);
       this.dpr = this.top;
       this.calm = 0;
@@ -222,11 +243,12 @@ export class Engine {
    * Compile every shader and upload every texture and buffer up front, so no chapter stutters on
    * its first frame. Shaders depend on the target they draw to, so this must use the real one.
    */
-  async warmup() {
+  async warmup(rest: () => Promise<void>) {
     const r = this.renderer;
+    await this.post.ready(r);
     for (const s of this.slots) {
-      r.setRenderTarget(this.post.a);
-      for (const c of s.chapter.parts ?? [s.chapter]) await r.compileAsync(c.scene, c.camera);
+      for (const c of s.chapter.parts ?? [s.chapter]) await this.prepare(c);
+      await rest();
       const all = (s.chapter.parts ?? [s.chapter]).map((c) => c.scene);
       const culled: Object3D[] = [];
       for (const scene of all)
@@ -245,7 +267,7 @@ export class Engine {
         r.setClearColor(0, 1);
         r.clear();
         r.render(scene, camera);
-        await new Promise((ok) => setTimeout(ok, 0));
+        await rest();
       }
       culled.forEach((o) => (o.frustumCulled = true));
     }
@@ -253,6 +275,30 @@ export class Engine {
     for (const t of ["flood", "lens", "flip"] as const) this.post.output(r, 0, 0.5, t, true);
     r.setRenderTarget(null);
     r.clear();
+  }
+
+  /** Shaders are made by the graphics driver beside everything else; nothing waits for them here. */
+  async prepare(c: Chapter) {
+    const r = this.renderer;
+    r.setRenderTarget(this.post.a);
+    const main = r.compileAsync(c.scene, c.camera);
+    const extra = c.passes && Fullscreen.ready(r, c.passes);
+    r.setRenderTarget(null);
+    await Promise.all([main, extra, c.overlay && r.compileAsync(c.overlay, c.camera)]);
+  }
+
+  /** Until the graphics card has done all it was given, and the page has drawn a frame. */
+  async settle() {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const frame = () => new Promise<void>((ok) => {
+      const id = window.setTimeout(ok, 100);
+      requestAnimationFrame(() => (clearTimeout(id), window.setTimeout(ok, 0)));
+    });
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    await frame();
+    for (let i = 0; done && i < 120 && gl.getSyncParameter(done, gl.SYNC_STATUS) !== gl.SIGNALED; i++) await frame();
+    gl.deleteSync(done);
   }
 
   dispose() {

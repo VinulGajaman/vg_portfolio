@@ -6,6 +6,7 @@
 import { Matrix3, Matrix4, Quaternion, Texture, Vector3, Vector4 } from "three";
 import { TILE, type Ocean } from "./ocean";
 import { f } from "./chapters/moon";
+import { TONE } from "./post";
 import { clamp, damp, lerp, ss } from "./util";
 
 /** Radius of the resting ball. */
@@ -36,9 +37,8 @@ export function thick(R: number) {
   return (a + b) / 2;
 }
 
-/** Needs NOISE, SEA and SKY before it, and `air` after it. */
-/** `rest`: only the ball at rest, for the ocean before: a fraction of the work for the graphics card's compiler. */
-export const LIQUID = (low: boolean, rest = false) => /* glsl */ `
+/** Its bare shape, needs nothing else. */
+const BODY = (rest: boolean) => /* glsl */ `
 uniform vec3 uC,uM,uMx,uMy,uMz,uWx,uWy,uWz,uTo,uTx,uTy,uTz,uText; uniform vec4 uForm,uMag,uAll; uniform float uGait,uShK; uniform mat3 uTurn; uniform vec3 uPulse; uniform sampler2D tText; uniform mat3 uBx,uBy,uBz,uBl,uRx,uRz,uRa; uniform float uPool; float pool=1.; uniform float uMany,uBitR,uBound,uDip,uPer; uniform vec4 uRun; float hitT=1e6, dropT=0.;
 vec3 local(vec3 p){ vec3 q=p-uC; q.y*=1.-uForm.w; q.xz*=1.+.5*uForm.w; return uTurn*q; }
 /* Three columns of three: x, y and z of the balls. No loop, or the graphics card needs half a minute to prepare this. */
@@ -48,7 +48,11 @@ float many(vec3 q,float y){ mat3 a=mat3(q.x,q.x,q.x,q.x,q.x,q.x,q.x,q.x,q.x)-uBx
   vec3 s=exp(-(sqrt(d[0])+t[0])*${f(K)})+exp(-(sqrt(d[1])+t[1])*${f(K)})+exp(-(sqrt(d[2])+t[2])*${f(K)}); s.x+=pool*uPool*exp(-max(y+uBitR+.12+(1.-uPool)*2.5,-2.)*${f(K)}); return -log(max(s.x+s.y+s.z,1e-36))*${f(1 / K)}-uBitR; }
 /* The bare body: a ring of radius uForm.x, thickness uForm.y; radius 0 is the ball. Or nine balls. */
 float body(vec3 p){ vec3 q=local(p); ${rest ? "" : "if(uMany>.5) return many(q,p.y); "}float a=sqrt(dot(q.xy,q.xy)+uForm.z*uForm.z); return length(vec2(a-uForm.x,q.z))-uForm.y; }
-/* The ball next to this point: its number, and the way from its middle. */
+`;
+/** Needs NOISE, SEA and SKY before it, and `air` after it. */
+/** `rest`: only the ball at rest, for the ocean before: a fraction of the work for the graphics card's compiler. */
+export const LIQUID = (low: boolean, rest = false) => /* glsl */ `
+${BODY(rest)}/* The ball next to this point: its number, and the way from its middle. */
 vec4 bit(vec3 p){ vec3 q=local(p); mat3 d=gaps2(q); vec3 l=min(d[0],min(d[1],d[2])); vec3 m=vec3(min(l.x,min(l.y,l.z))+1e-5); mat3 w=mat3(step(d[0],m),step(d[1],m),step(d[2],m));
   mat3 X=matrixCompMult(w,uBx), Y=matrixCompMult(w,uBy), Z=matrixCompMult(w,uBz); vec3 e=vec3(1.); return vec4(q-vec3(dot(X[0]+X[1]+X[2],e),dot(Y[0]+Y[1]+Y[2],e),dot(Z[0]+Z[1]+Z[2],e)),dot(w[0],vec3(0.,1.,2.))+dot(w[1],vec3(3.,4.,5.))+dot(w[2],vec3(6.,7.,8.))); }
 /* Place in the print. With uPer every ball carries its own name: the print is then three by three. */
@@ -97,7 +101,7 @@ vec3 around(vec3 p,vec3 r,float cone){
 float heading(vec2 u){ if(uPer>0.) return step(u.x,.3333)*step(.6667,u.y); return smoothstep(.770,.776,u.y); }
 vec3 letters(vec2 u,float l){ float s=textureLod(tText,u,l).g, g=textureLod(tText,u,l+4.).g*.6+textureLod(tText,u,l+5.5).g*.4; vec3 hot=mix(vec3(1.,.60,.34)*(.95+.55*uText.z),vec3(1.,.26,.035)*(1.05+.5*uText.z),heading(u)); return (hot*s+vec3(1.,.20,.020)*g*(.16+.40*uText.z))*shown(); }
 vec3 lit(vec3 p,vec3 n,vec3 V,float t){
-  float px=uPx*t; vec2 u=page(p); bool ahead=dot(p-uTo,uTz)>-2.6; ${rest ? "" : "if(uPer>0.&&uText.y>.01) u=named(p);"} float on=shown()*(ahead?1.:0.)*smoothstep(.12,.3,dot(n,uTz))*smoothstep(.04,.28,-dot(n,V))*step(max(abs(u.x-.5),abs(u.y-.5)),.5); float l=max(log2(px/uText.x*${f(low ? 768 : 1024)}),0.); vec3 e=vec3(0.); float press=0.;
+  float px=uPx*t; vec2 u=page(p); bool ahead=dot(p-uTo,uTz)>-2.6; ${rest ? "" : "if(uPer>0.&&uText.y>.01) u=named(p);"} float on=shown()*(ahead?1.:0.)*smoothstep(.12,.3,dot(n,uTz))*smoothstep(.04,.28,-dot(n,V))*step(max(abs(u.x-.5),abs(u.y-.5)),.5); float l=max(log2(px/uText.x*1024.),0.); vec3 e=vec3(0.); float press=0.;
   ${rest ? "if(false)" : "if(on>.001)"}{ float h=max(px/uText.x,.0022); vec2 g=vec2(textureLod(tText,u+vec2(h,0.),l+1.).g-textureLod(tText,u-vec2(h,0.),l+1.).g,textureLod(tText,u+vec2(0.,h),l+1.).g-textureLod(tText,u-vec2(0.,h),l+1.).g); n=normalize(n+(uTx*g.x+uTy*g.y)*.8*on); e=letters(u,l)*on; press=textureLod(tText,u,l).g*on; }
   float nv=max(-dot(n,V),0.); vec3 r=reflect(V,n); float F=.44+.56*pow(1.-nv,5.);
   /* It mirrors itself too: whatever the ray meets close by is black liquid. */
@@ -129,6 +133,35 @@ vec3 mirrored(vec3 o,vec3 r,float sg){
 #define MORE_H(p,t) running(p)
 #define HIT(t) hitT=t;
 `;
+/**
+ * The names once more, over the finished picture, with every pixel of the screen: a sheet that lies on the skin where the
+ * name is, so that phones may draw the heavy scene coarser and the letters stay sharp. aCell: ball of the cloud.
+ */
+export const NAMES = {
+  vertex: /* glsl */ `${BODY(false)}
+uniform vec3 uEye; attribute float aCell; varying vec2 vU; varying float vOn;
+vec3 out_(vec3 q){ q=q*uTurn; q.y/=1.-uForm.w; q.xz/=1.+.5*uForm.w; return q+uC; }
+void main(){
+  vec2 g=position.xy; vec3 p; float h=1.6; vOn=smoothstep(.45,1.,uText.y); gl_Position=vec4(2.,2.,2.,1.);
+  if(uPer>0.){
+    int i=int(aCell+.5), k=i/3, r=i-k*3; vec3 c=vec3(uBx[k][r],uBy[k][r],uBz[k][r]), z=normalize(vec3((uEye.xy-uC.xy-c.xy)*uPer,1.)), x=normalize(vec3(z.z,0.,-z.x)), y=cross(z,x); vec2 b=g*uText.x/3.; h=2.6;
+    for(int j=0;j<12;j++) h-=body(out_(c+x*b.x+y*b.y+z*h))*.95;
+    p=out_(c+x*b.x+y*b.y+z*h); vU=(vec2(float(r),2.-float(k))+.5+g)/3.;
+  } else { if(aCell>.5) return; vec2 b=g*uText.x; for(int j=0;j<18;j++){ p=uTo+uTx*b.x+uTy*b.y+uTz*h; h-=body(p)*.95; } if(h<-2.6||body(p)>.05) vOn=0.; vU=g+.5; }
+  vec2 k=vec2(1.,-1.)*.02; vec3 n=normalize(k.xyy*body(p+k.xyy)+k.yyx*body(p+k.yyx)+k.yxy*body(p+k.yxy)+k.xxx*body(p+k.xxx)+1e-7), d=p-uEye; float T=length(d), t=0.; d/=T;
+  vOn*=smoothstep(.12,.3,dot(n,uTz))*smoothstep(.04,.28,-dot(n,d));
+  // Behind another ball, or behind the drop itself: not to be seen.
+  for(int j=0;j<24;j++){ float e=body(uEye+d*t); if(t>T-.35) break; if(e<.03){ vOn=0.; break; } t+=max(e,.05); }
+  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+}`,
+  fragment: /* glsl */ `uniform sampler2D tText; uniform vec3 uText; uniform float uPer; uniform vec2 uView; varying vec2 vU; varying float vOn; ${TONE}
+void main(){
+  if(vOn<=.002) discard; float r=texture2D(tText,vU).r, a=clamp(r/max(fwidth(r),1e-6)+.5,0.,1.)*vOn; if(a<=.002) discard;
+  float h=uPer>0.?step(vU.x,.3333)*step(.6667,vU.y):smoothstep(.770,.776,vU.y); vec3 c=mix(vec3(1.,.60,.34)*(.95+.55*uText.z),vec3(1.,.26,.035)*(1.05+.5*uText.z),h);
+  gl_FragColor=vec4(shown(c*1.75,gl_FragCoord.xy/uView)*a,a);
+}`,
+};
+
 /** After `air`: everything over the water. */
 export const VIEW = "vec3 view(vec3 d){ vec4 c=drop(d); if(uDip<.5&&c.a>.995) return c.rgb; vec3 w=air(d); return dropT>hitT?w:mix(w,c.rgb,c.a); }";
 
@@ -157,7 +190,7 @@ export function place(i: number, way: number, tall: number, out: Vector3) {
 }
 /** Size of the balls all along that way, so that together they always hold the same liquid: measured, not guessed. */
 const STEPS = 14;
-function sizes(tall: number) {
+function* measure(tall: number) {
   const all = new Float32Array(3 * STEPS + 1);
   const at = Array.from({ length: MANY }, () => new Vector3());
   const d = new Float32Array(MANY);
@@ -186,8 +219,16 @@ function sizes(tall: number) {
         }
     const sorted = Float32Array.from(v).sort();
     all[k] = sorted[Math.min(sorted.length - 1, Math.round(VOLUME / c ** 3))];
+    yield;
   }
   return all;
+}
+function sizes(tall: number) {
+  const work = measure(tall);
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
 }
 
 /** What one step of the drop needs. ring: its radius; lift: metres higher than at rest; x, z: metres away from its place; kick: a push on its shape; free: it may touch the sea; quiet: the rings on the water die away; rise: how many of the nine are out of the sea, 0 none … 1 all. */
@@ -240,9 +281,16 @@ export class Liquid {
     return w * Math.exp((-d * d) / 60) * Math.sqrt(6 / Math.max(r, 6)) * Math.cos(0.55 * d);
   }
 
-  /** Measures both ways, once, while the page loads. */
-  prepare() {
-    for (const k of [0, 1]) this.radii[k] ??= sizes(k);
+  /** Measures both ways, once, while the page loads: a little in every frame. */
+  async prepare(rest: () => Promise<void>) {
+    for (const k of [0, 1]) {
+      const work = measure(k);
+      for (let i = 0; !this.radii[k]; i++) {
+        const { done, value } = work.next();
+        if (done) this.radii[k] = value;
+        else await rest();
+      }
+    }
   }
 
   /** Its place at rest. */

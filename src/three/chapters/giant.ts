@@ -12,7 +12,7 @@ import {
   AlwaysDepth, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter,
   Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Points, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, ZeroFactor, WebGLRenderTarget, type Material, type Object3D,
 } from "three";
-import type { Chapter, Ctx, Tier } from "../types";
+import type { Chapter, Ctx } from "../types";
 import { air, NOISE, Ocean, SEA, SKY, TILE } from "../ocean";
 import { Fog } from "../fog";
 import { SCREENS } from "../script";
@@ -40,8 +40,8 @@ const FLY = 0.94;
 export type GiantModel = { mesh: BufferGeometry; falls: Float32Array; eyes: [Vector3, Vector3]; radius: number };
 
 /** Packed by journey-assets/giant/giant.py: differences, byte planes, gzip. */
-export async function loadGiant(tier: Tier): Promise<GiantModel> {
-  const r = await fetch(`/models/giant${tier === "high" ? "" : "_s"}.bin`);
+export async function loadGiant(file: Promise<Response>, rest: () => Promise<void>): Promise<GiantModel> {
+  const r = await file;
   if (!r.ok || !r.body) throw new Error(`giant: ${r.status}`);
   const b = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   const [n, m, e] = new Int32Array(b, 0, 4);
@@ -52,6 +52,7 @@ export async function loadGiant(tier: Tier): Promise<GiantModel> {
   const lid = new Int8Array(n * 4);
   const nor = new Int8Array(n * 4);
   for (let k = 0; k < 4; k++) {
+    if (k === 2) await rest();
     let [p, l, q] = [0, 0, 0];
     for (let i = 0; i < n; i++) {
       const o = k * n + i;
@@ -65,6 +66,7 @@ export async function loadGiant(tier: Tier): Promise<GiantModel> {
   }
   const at = n * 16;
   const index = n < 65536 ? new Uint16Array(m) : new Uint32Array(m);
+  await rest();
   let v = 0;
   for (let i = 0; i < m; i++) {
     const z = (raw[at + i] | (raw[at + m + i] << 8) | (raw[at + m * 2 + i] << 16) | (raw[at + m * 3 + i] << 24)) >>> 0;
@@ -598,11 +600,11 @@ export class Giant implements Chapter {
     cam.updateProjectionMatrix();
     u.uInv.value.copy(cam.projectionMatrixInverse);
     u.uCam.value.copy(cam.matrixWorld);
-    u.uPx.value = (2 * half) / Math.max(1, this.ctx.renderer.domElement.height);
+    u.uPx.value = (2 * half) / Math.max(1, this.ctx.size.y);
     u.uAspect.value = cam.aspect;
     this.v.copy(this.eye).addScaledVector(this.gaze, rim).project(cam);
     u.uHole.value.set(this.v.x, this.v.y, hole, this.inside ? 1 : 0);
-    u.uDots.value = this.ctx.renderer.domElement.height / (2 * half);
+    u.uDots.value = this.ctx.size.y / (2 * half);
     u.uShow.value = this.inside ? 1 : ss(0.45, 0.85, go);
 
     const at = pointer.touch ? this.hand : pointer.active;
@@ -771,6 +773,10 @@ export class Giant implements Chapter {
     }
   }
 
+  get passes() {
+    return [...this.ocean.passes, ...this.fog.passes];
+  }
+
   prerender() {
     if (this.inside) return;
     const r = this.ctx.renderer;
@@ -787,7 +793,7 @@ export class Giant implements Chapter {
     }
     const veil = this.step > 0 && this.haze > 0;
     if (veil) {
-      r.getDrawingBufferSize(u.uScreen.value);
+      u.uScreen.value.copy(this.ctx.size);
       fog.resize(cam.aspect, u.uScreen.value.y);
       u.uSoft.value.set(1 / fog.seen.width, 1 / fog.seen.height);
       fog.step(r, this.step, this.ocean.time, g.x - 14 * (1 - this.ctx.portrait), g.z - 32, Math.min(this.speed, 30), ss(0.05, 0.6, 1 + this.rise / SUNK) * (1 - this.ebb));
@@ -806,7 +812,7 @@ export class Giant implements Chapter {
     this.reflect(g);
     hide.forEach((o, i) => (o.visible = was[i]));
     u.uVeil.value = veil ? 1 : 0;
-    this.slabs.reflect(r, cam, r.domElement.width, r.domElement.height);
+    this.slabs.reflect(r, cam, this.ctx.size.x, this.ctx.size.y);
   }
 
   /** The giant as the water sees it. */

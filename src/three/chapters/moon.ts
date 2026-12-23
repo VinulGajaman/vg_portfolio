@@ -390,7 +390,7 @@ export class Moon implements Chapter {
     // Slower, rounder waves while gravity is weak.
     s.uWT.value += dt * Math.sqrt(clamp(Math.abs(this.gravity) / G, 0.02, 1));
     s.uSwell.value = damp(s.uSwell.value, lift ? 1.35 : 1 + this.shake * 0.5, 1.8, dt);
-    s.uPx.value = (2 * half) / Math.max(1, this.ctx.renderer.domElement.height);
+    s.uPx.value = (2 * half) / Math.max(1, this.ctx.size.y);
     this.spray.points.material.uniforms.uTint.value.set(u.uSunC.value.x, u.uSunC.value.y, u.uSunC.value.z).multiplyScalar(0.15 + 0.85 * lit);
   }
 
@@ -511,7 +511,7 @@ export class Moon implements Chapter {
     const r = this.ctx.renderer;
     this.sea.material.uniforms.uUp.value = this.mist.visible ? 1 : 0;
     if (!this.mist.visible) return;
-    const t = r.getDrawingBufferSize(this.size);
+    const t = this.size.copy(this.ctx.size);
     if (this.mirror.target.width !== Math.round(t.x * this.mirror.scale)) this.mirror.setSize(t.x, t.y);
     // Only the drops: sky and moon are worked out exactly in the sea's own shader. Alpha says where a drop is.
     r.setClearColor(0, 0);

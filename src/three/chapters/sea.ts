@@ -5,7 +5,7 @@
 import {
   BackSide, BatchedMesh, BufferAttribute, BufferGeometry, CanvasTexture, Color, DirectionalLight, 
   FogExp2, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, 
-  Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, type WebGLRenderTarget, type Object3D,
+  Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderTarget, type Object3D,
 } from "three";
 import type { Chapter, Ctx } from "../types";
 import { Spray } from "../spray";
@@ -89,7 +89,8 @@ export class Sea {
   private stone: MeshStandardMaterial;
   private stoneU = { uTime: { value: 0 }, uGlow: { value: 0 }, uHeat: { value: 0 }, uPtr: { value: new Vector3(0, 0, -99) }, uCoil: { value: engraving() } };
   private skyU = { uDawn: { value: 0 }, uTime: { value: 0 } };
-  private envs: WebGLRenderTarget[] = [];
+  private dome: Mesh;
+  private env: WebGLRenderTarget | null = null;
   private core = new PointLight(0xff5a14, 0, 22, 1.7);
   private key = new DirectionalLight(0x9fb4d8, 0.9);
   private rim = new DirectionalLight(0xff7a33, 1.6);
@@ -100,6 +101,25 @@ export class Sea {
   private v = new Vector3();
   private dir = new Vector3();
   private last = new Vector2();
+
+  /** The light of the sky, taken from its picture: to be waited for before the first frame. */
+  async light(rest: () => Promise<void>) {
+    const { renderer: r } = this.ctx;
+    const box = new Scene();
+    box.add(this.dome);
+    const pm = new PMREMGenerator(r);
+    const small = new WebGLRenderTarget(1, 1);
+    r.setRenderTarget(small);
+    const made = r.compileAsync(box, new PerspectiveCamera());
+    r.setRenderTarget(null);
+    await made;
+    await rest();
+    this.env = pm.fromScene(box, 0, 1, 1000);
+    pm.dispose();
+    small.dispose();
+    this.scene.add(this.dome);
+    this.scene.environment = this.env.texture;
+  }
 
   constructor(
     private ctx: Ctx,
@@ -117,16 +137,8 @@ export class Sea {
     });
     const dome = new Mesh(new SphereGeometry(400, 48, 32), skyMat);
     dome.renderOrder = -1;
-    const pm = new PMREMGenerator(ctx.renderer);
-    const box = new Scene();
-    box.add(dome);
-    for (const d of [0, 1]) {
-      this.skyU.uDawn.value = d;
-      this.envs.push(pm.fromScene(box, 0, 1, 1000));
-    }
-    pm.dispose();
+    this.dome = dome;
     scene.add(dome);
-    scene.environment = this.envs[0].texture;
     this.key.position.set(-6, 7, 12);
     this.rim.position.set(3, 2.2, -14);
     this.core.position.set(0.2, 2.6, -0.1);
@@ -221,15 +233,11 @@ export class Sea {
     this.spray = new Spray(ctx, scene, this.ripples, this.rand, 0.045, [0.18, 0.012]);
 
     this.contact = { scene, camera: new PerspectiveCamera(38, 1, 0.1, 900), fov: 38, update: (q, dt, tm) => this.updateContact(q, dt, tm), prerender: () => this.prerender(this.contact.camera), enter: () => { this.built = 0; this.wet.fill(true); }, dispose: () => this.dispose() };
-    this.setDawn(1);
-  }
-
-  private setDawn(d: number) {
-    this.skyU.uDawn.value = d;
-    this.scene.environment = this.envs[d ? 1 : 0].texture;
-    (this.scene.fog as FogExp2).color = new Color(d ? 0x2a1d19 : 0x050506);
-    this.key.intensity = d ? 1.7 : 0.9;
-    this.rim.intensity = d ? 4 : 1.6;
+    // Dawn.
+    this.skyU.uDawn.value = 1;
+    (scene.fog as FogExp2).color = new Color(0x2a1d19);
+    this.key.intensity = 1.7;
+    this.rim.intensity = 4;
   }
 
   private pointerOnWater(cam: PerspectiveCamera) {
@@ -299,7 +307,7 @@ export class Sea {
   }
 
   private prerender(cam: PerspectiveCamera) {
-    const t = this.ctx.renderer.getDrawingBufferSize(this.last2);
+    const t = this.last2.copy(this.ctx.size);
     if (this.mirror.target.width !== Math.round(t.x * this.mirror.scale)) this.mirror.setSize(t.x, t.y);
     this.ctx.renderer.setClearColor(0, 1);
     this.mirror.render(this.ctx.renderer, this.scene, cam, [this.water]);
@@ -310,7 +318,7 @@ export class Sea {
     this.spray.dispose();
     this.mirror.dispose();
     this.ripples.dispose();
-    this.envs.forEach((e) => e.dispose());
+    this.env?.dispose();
     this.batch.dispose();
   }
 }

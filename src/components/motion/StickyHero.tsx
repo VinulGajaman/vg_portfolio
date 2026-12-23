@@ -10,7 +10,7 @@
  *   layered depth: every [data-hero-depth="0.31"] child gets extra y = rate × T,
  *   T = 80 + 0.1 × D (D = the shrink range); [data-hero-depth-scale="1.06"] also scales.
  * Drift: outer wrapper y = −0.1 × scrollY via quickSetter from a ScrollTrigger onUpdate.
- * Covered: once #about's bottom is 100vh past the viewport top the hero gets
+ * Covered: once #about fills the viewport the hero gets
  * visibility:hidden and fires `vg:hero-covered` (marquee and video pause).
  * Reduced motion: still sticky, no scale, drift, dim or depth. `portvio` profile: shrink and
  * drift only.
@@ -65,7 +65,7 @@ export function StickyHero({
       const coveredST = cover
         ? ScrollTrigger.create({
             trigger: cover,
-            start: "bottom -100%",
+            start: "top -4%",
             end: "max",
             onToggle: (self) => setCovered(self.isActive),
             onRefresh: (self) => setCovered(self.isActive),
@@ -79,7 +79,8 @@ export function StickyHero({
         };
       }
 
-      const range = () => cover.offsetHeight;
+      // #about is several screens long now; the hero is fully covered after the first one.
+      const range = () => Math.min(cover.offsetHeight, window.innerHeight * 1.1);
       const T = () => 80 + 0.1 * range();
 
       const tl = gsap.timeline({
@@ -87,7 +88,7 @@ export function StickyHero({
         scrollTrigger: {
           trigger: cover,
           start: "top bottom",
-          end: "bottom bottom",
+          end: () => `+=${range()}`,
           scrub: SCRUB,
           invalidateOnRefresh: true,
           onToggle: (self) => {

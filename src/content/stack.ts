@@ -32,42 +32,35 @@ export const stackTiles: StackTile[] = [
 
 export type SkillGroup = { label: string; items: string[] };
 
-/** The CV's complete skills list, verbatim, in 7 groups using the CV's own headings. */
+/** The complete skills list, in 9 groups, as the owner of the site gave it. */
 export const skillGroups: SkillGroup[] = [
-  { label: "Languages", items: ["Java", "TypeScript", "JavaScript", "Kotlin", "SQL"] },
-  {
-    label: "Backend",
-    items: [
-      "NestJS",
-      "Spring Boot",
-      "Spring AI",
-      "REST APIs",
-      "Microservices",
-      "Socket.io",
-      "JWT/Passport",
-    ],
-  },
+  { label: "Languages", items: ["Java", "Kotlin", "TypeScript", "JavaScript", "SQL"] },
   {
     label: "Frontend & Mobile",
-    items: [
-      "React.js",
-      "Next.js",
-      "React Native (Expo)",
-      "Jetpack Compose",
-      "Tailwind CSS",
-      "Material-UI",
-    ],
-  },
-  {
-    label: "Databases",
-    items: ["PostgreSQL", "MySQL", "TimescaleDB", "MongoDB", "SQLite/PowerSync", "Firebase"],
+    items: ["React.js", "Next.js", "React Native", "Jetpack Compose", "Tailwind CSS", "Material UI", "HTML5", "CSS3"],
   },
   {
     label: "Cloud & DevOps",
-    items: ["Docker", "Kubernetes", "Azure AKS", "GitHub Actions", "Git", "Bitbucket", "JIRA"],
+    items: ["AWS", "Microsoft Azure", "Docker", "Kubernetes", "CI/CD", "GitHub Actions", "Nginx", "Git"],
   },
-  { label: "Web3", items: ["ethers.js", "Web3j", "BitcoinJ", "BDK", "BIP39/32/44", "1inch API"] },
-  { label: "Generative AI", items: ["OpenAI API", "Gemini API", "RAG", "Claude Code"] },
+  {
+    label: "Backend",
+    items: ["Spring Boot", "NestJS", "Node.js", "REST APIs", "gRPC", "WebSockets", "OAuth2", "JWT", "Resilience4j"],
+  },
+  {
+    label: "Databases & Caching",
+    items: ["PostgreSQL", "MySQL", "MongoDB", "Redis", "TimescaleDB", "pgvector", "SQLite", "Firebase Firestore"],
+  },
+  {
+    label: "AI Engineering",
+    items: ["Agentic AI", "LLM Integration", "RAG", "MCP", "Prompt Engineering", "Spring AI"],
+  },
+  { label: "Architecture", items: ["Microservices", "Event-Driven Architecture", "System Design", "Apache Kafka"] },
+  {
+    label: "Blockchain",
+    items: ["Ethereum and Bitcoin Wallet Integration", "HD Wallets (BIP-32/39/44)", "Web3j", "ethers.js", "DEX Swap Integration"],
+  },
+  { label: "Testing & Monitoring", items: ["Unit Testing", "Playwright", "Prometheus", "Grafana"] },
 ];
 
 export const stack = {

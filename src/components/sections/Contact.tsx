@@ -93,14 +93,15 @@ function CopyEmail() {
   );
 }
 
-export default function Contact() {
+/** `overlay`: transparent, over the 3D journey, with the form on the right. */
+export default function Contact({ overlay = false }: { overlay?: boolean }) {
   const sectionRef = useRef<HTMLElement>(null);
   // The photo background (and its slanted entry) only while the photo exists; until then the
   // section sits on the same plain canvas as every other section, with the card centred.
   const media = useMediaMap();
   const hasBg = Boolean(media["contact-bg"]);
   const hasBgMobile = Boolean(media["contact-bg-mobile"]);
-  const photo = hasBg || hasBgMobile;
+  const photo = !overlay && (hasBg || hasBgMobile);
   const clipRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<SubmitState>("idle");
@@ -202,22 +203,22 @@ export default function Contact() {
       ref={sectionRef}
       id="contact"
       aria-labelledby="contact-title"
-      className="section-layer pb-20 md:pb-[100px] lg:pb-[140px]"
+      className={overlay ? "journey-section journey-contact" : "section-layer pb-20 md:pb-[100px] lg:pb-[140px]"}
     >
       <div
         ref={clipRef}
         className={cn(
           "relative mx-auto max-w-[1440px] overflow-hidden px-[var(--gutter)] pb-[50px]",
-          photo ? "pt-[300px] lg:min-h-[100svh] lg:pt-[380px]" : "pt-[60px] md:pt-[100px]",
+          photo ? "pt-[300px] lg:min-h-[100svh] lg:pt-[380px]" : overlay ? "pt-[46svh] md:pt-[90px]" : "pt-[60px] md:pt-[100px]",
         )}
       >
         {/* Background: full-bleed on tablet / desktop; 4:5 on top on phone */}
-        {hasBg && (
+        {photo && hasBg && (
           <ScrollZoom from={1.18} parallax className="absolute inset-0 hidden md:block">
             <MediaSlot id="contact-bg" fill sizes="100vw" />
           </ScrollZoom>
         )}
-        {hasBgMobile && (
+        {photo && hasBgMobile && (
           <ScrollZoom from={1.18} parallax className="absolute inset-x-0 top-0 aspect-[4/5] md:hidden">
             <MediaSlot id="contact-bg-mobile" fill sizes="100vw" />
           </ScrollZoom>
@@ -226,7 +227,8 @@ export default function Contact() {
         <Reveal
           variant="card"
           delay={0.2}
-          className={cn("relative w-full md:w-[70%] lg:w-[600px]", photo ? "ml-auto" : "mx-auto")}
+          data-land=""
+          className={cn("relative w-full md:w-[70%] lg:w-[600px]", photo || overlay ? "ml-auto" : "mx-auto")}
         >
           <div
             ref={cardRef}

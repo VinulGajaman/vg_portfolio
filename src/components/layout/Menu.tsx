@@ -90,7 +90,7 @@ export function Menu() {
             aria-modal="true"
             aria-label="Menu"
             data-lenis-prevent=""
-            className="absolute inset-y-0 right-0 z-[41] flex w-full flex-col justify-center overflow-y-auto bg-canvas px-5 md:w-[64%] md:px-10 lg:w-[45%]"
+            className="absolute inset-y-0 right-0 z-[41] flex w-full flex-col overflow-y-auto bg-canvas px-5 md:w-[64%] md:px-10 lg:w-[45%]"
             variants={
               reduce
                 ? { open: { opacity: 1 }, closed: { opacity: 0 } }
@@ -98,7 +98,7 @@ export function Menu() {
             }
             transition={reduce ? fade : SPRING.springUI}
           >
-            <div className="flex flex-col gap-[80px] py-[96px]">
+            <div className="my-auto flex flex-col gap-[80px] py-[96px]">
               <ul className="flex flex-col gap-1" onPointerLeave={() => setHovered(null)}>
                 {navLinks.map((l, i) => {
                   const delay = Math.min(i * STAGGER.menu, STAGGER.menuCap);

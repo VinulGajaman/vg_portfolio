@@ -1,0 +1,42 @@
+import type { PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from "three";
+import type { Rapier } from "./physics/fluid-bodies";
+
+export type Tier = "high" | "low";
+
+/** Pointer in NDC (-1..1, y up), smoothed, with its velocity in NDC per second. */
+export type Pointer = { x: number; y: number; vx: number; vy: number; active: number; moved: boolean; down: boolean; touch: boolean };
+
+export type Ctx = {
+  renderer: WebGLRenderer;
+  tier: Tier;
+  rapier: Rapier;
+  pointer: Pointer;
+  textures: Record<string, Texture>;
+  /** Portrait screens: 1, wide screens: 0. */
+  portrait: number;
+  emit: (event: JourneyEvent, strength: number) => void;
+};
+
+/** Hooks for the sound design that comes later (window event "vg:journey"). */
+export type JourneyEvent = "splash" | "impact" | "bolt" | "gate";
+
+export interface Chapter {
+  readonly scene: Scene;
+  readonly camera: PerspectiveCamera;
+  /** Vertical field of view on wide screens. */
+  readonly fov: number;
+  /** p: 0 when the section's top enters the viewport, 1 when its bottom leaves it. */
+  update(p: number, dt: number, time: number): void;
+  /** Extra passes (mirrors, simulations) before the main draw. */
+  prerender?(): void;
+  /** "lens": screen circle, centre in NDC (x, y) and radius in NDC height (z). */
+  lens?(out: Vector3): void;
+  /** Pointer pressed on the world. Returns true when it took hold of something. */
+  press?(): boolean;
+  release?(): void;
+  /** First frame after being away. */
+  enter?(p: number): void;
+  dispose?(): void;
+  /** A chapter made of several scenes, of which `scene` and `camera` are the one that is on. */
+  readonly parts?: Chapter[];
+}

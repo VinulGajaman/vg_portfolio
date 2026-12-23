@@ -90,6 +90,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     history.scrollRestoration = "manual";
     const onPop = () => {
+      // Hash links fire popstate too. The page stays, so there is nothing to hide or restore.
+      if (norm(window.location.pathname) === norm(lastPath.current)) return;
       saveScroll(lastPath.current);
       popPending.current = true;
       const main = document.getElementById("main");
@@ -141,7 +143,9 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       }
       const samePath = norm(url.pathname) === norm(window.location.pathname);
       if (samePath) {
-        scrollToTarget(url.hash || 0);
+        // A section can say which part must be on screen after a jump (the form, on phones).
+        const land = url.hash ? document.querySelector<HTMLElement>(`${url.hash} [data-land]`) : null;
+        scrollToTarget(url.hash || 0, { offset: land ? Math.max(0, land.offsetTop - 96) : 0 });
         return;
       }
 

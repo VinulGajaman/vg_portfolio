@@ -75,7 +75,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: headScript }} />
         <noscript
-          dangerouslySetInnerHTML={{ __html: "<style>.preloader{display:none!important}[data-intro]{opacity:1!important}</style>" }}
+          dangerouslySetInnerHTML={{ __html: "<style>.preloader{display:none!important}[data-intro]{opacity:1!important}.journey-section{height:auto!important}.journey-stage{position:static!important;height:auto!important}.journey-beat{position:static!important;opacity:1!important;visibility:visible!important}</style>" }}
         />
         <script
           type="application/ld+json"

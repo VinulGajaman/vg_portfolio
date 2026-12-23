@@ -106,7 +106,7 @@ export const about = {
   ],
   stats: [
     { value: 2, suffix: "+", label: "Years of Experience" },
-    // From the skills list (content/stack.ts): 41 technologies across 7 groups.
+    // From the skills list (content/stack.ts): 57 entries in 9 groups.
     { value: 40, suffix: "+", label: "Technologies Across the Stack" },
   ],
   paragraph:
@@ -169,4 +169,28 @@ export const notFound = {
 export const showreel = {
   left: "SHOWREEL",
   right: "//2026©",
+} as const;
+
+/** Small labels over the moonlit sea. The words themselves are in `about`. */
+export const aboutMoon = {
+  write: "Write to me",
+  cv: "Read my CV",
+} as const;
+
+/** What the visitor can do in the Tech Stack: with the black drop, then with the stones. */
+export const dropHint = {
+  mouse: "Your hand is the magnet. Drag to spin it, hold for full power.",
+  touch: "Your finger is the magnet. Swipe to spin it, hold for full power.",
+} as const;
+
+export const stackHint = {
+  mouse: "Move the light over the stone. Hold to set the letters on fire.",
+  touch: "Swipe the light over the stone. Hold to set the letters on fire.",
+} as const;
+
+/** What the visitor can do, for each version of the scene (see src/three/about-scene.ts). */
+export const aboutHints = {
+  whale: { mouse: "The whale follows you. Hold to see it leap.", touch: "Swipe sideways to lead the whale. Hold to see it leap." },
+  shoal: { mouse: "Fish flee your pointer, the whale follows it. Hold, then let go.", touch: "Swipe sideways: fish flee, the whale follows. Hold, then let go." },
+  moon: { mouse: "Move to turn the sun. Hold to let go of gravity.", touch: "Swipe sideways to turn the sun. Hold to lift the sea." },
 } as const;

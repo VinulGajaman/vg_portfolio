@@ -49,6 +49,8 @@ export function scrollToTarget(
   // It sits at the very top of the page, so scroll there instead.
   if (target === "#hero") target = 0;
   if (lenis) {
+    // Right after a route change Lenis still holds the old page's height and would clamp to it.
+    if (opts.immediate) lenis.resize();
     lenis.scrollTo(target, {
       immediate: opts.immediate,
       offset: opts.offset ?? 0,

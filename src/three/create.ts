@@ -3,6 +3,7 @@ import { Color, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, T
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { skillGroups } from "@/content/stack";
 import { projects } from "@/content/projects";
+import { journeyLoad } from "@/lib/journey-load";
 import { Engine, type Slot } from "./engine";
 import { Sea } from "./chapters/sea";
 import { Moon } from "./chapters/moon";
@@ -18,7 +19,7 @@ import { Board } from "./chapters/board";
 import { Cradle } from "./chapters/cradle";
 import { Vault } from "./chapters/vault";
 import { Shaft } from "./chapters/shaft";
-import type { Tier } from "./types";
+import type { Chapter, Tier } from "./types";
 import { YEARS, FEATURED } from "./script";
 
 function steel(color: number, roughness: number, metalness = 1) {
@@ -34,6 +35,9 @@ async function unpacked(url: string) {
   t.needsUpdate = true;
   return t;
 }
+
+/** Shares of the whole: files, scenes built, shaders made by the graphics driver, first pictures drawn. */
+const PARTS = { files: 0.25, built: 0.2, made: 0.4, drawn: 0.15 };
 
 /** `quiet` comes back when no animation of the page is running: only then is there time for heavy work. Files are fetched meanwhile. */
 export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet: () => Promise<void>): Promise<Engine> {
@@ -63,9 +67,16 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     // The ocean has no moon.
     ...(about === "shoal" ? [] : [load(`moon_c${s}`, true, false), load(`moon_s${s}`, false, false), load("moon_h", false, false)]),
   ] as const);
+  // What the splash counts.
+  const done = { files: 0, built: 0, made: 0, drawn: 0 };
+  const count = (k: keyof typeof done, of: number) => {
+    done[k] = Math.min(1, done[k] + 1 / of);
+    journeyLoad.reach((Object.keys(PARTS) as (keyof typeof PARTS)[]).reduce((s, n) => s + PARTS[n] * done[n], 0));
+  };
   // A failed download is reported where it is waited for.
   files.catch(() => undefined);
   bodies.forEach((b) => b?.catch(() => undefined));
+  [files, ...bodies].forEach((b) => b?.then(() => count("files", 1 + bodies.filter(Boolean).length), () => undefined));
 
   await quiet();
   const engine = new Engine(canvas, { tier, textures: {} });
@@ -82,7 +93,16 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   const drop = new BlackDrop(ctx, ocean, liquid, skillGroups, about !== "shoal");
   await breathe();
-  const early = engine.prepare(drop);
+  // Every scene goes to the driver as soon as it is built: it makes several at the same time.
+  const making: Promise<void>[] = [];
+  const make = (c: Chapter) => {
+    count("built", 8);
+    const p = engine.prepare(c).then(() => count("made", 8));
+    // A failure is reported where it is waited for.
+    p.catch(() => undefined);
+    making.push(p);
+  };
+  make(drop);
   await breathe();
   const measured = liquid.prepare(breathe);
 
@@ -122,6 +142,9 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   const stack = new Tale(ctx, ocean, drop, model, skillGroups);
   const { giant } = stack;
+  make(moon);
+  await breathe();
+  make(giant);
   for (let i = 0; i < giant.slabs.meshes.length; i++) {
     await breathe();
     giant.slabs.print(engine.renderer, i);
@@ -133,11 +156,19 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   const board = new Board(ctx, root(pcb), materials);
   await breathe();
+  make(board);
   const newton = new Cradle(ctx, root(cradle), materials);
   await breathe();
+  make(newton);
   const safe = new Vault(ctx, root(vault), materials, FEATURED.map((s) => projects.find((p) => p.slug === s)!.index));
   await breathe();
+  make(safe);
+  await breathe();
   const rise = new Shaft(ctx, root(shaft), materials, YEARS);
+  await breathe();
+  make(rise);
+  await breathe();
+  make(sea.contact);
   const slot = (id: string, chapter: Slot["chapter"], into: Slot["into"], shift: number): Slot => ({ id, chapter, into, shift, top: 0, height: 0 });
   engine.slots = [
     slot("about", moon, "flood", 0),
@@ -152,8 +183,8 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   engine.measure();
   engine.resize();
   await breathe();
-  await Promise.all([early, measured]);
-  await engine.warmup(breathe);
+  await Promise.all([...making, measured]);
+  await engine.warmup(breathe, () => count("drawn", engine.slots.length));
   (window as unknown as { __journey?: unknown }).__journey = { engine, sea, moon, giant, tale: stack, newton, safe };
   return engine;
 }

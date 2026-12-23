@@ -243,7 +243,7 @@ export class Engine {
    * Compile every shader and upload every texture and buffer up front, so no chapter stutters on
    * its first frame. Shaders depend on the target they draw to, so this must use the real one.
    */
-  async warmup(rest: () => Promise<void>) {
+  async warmup(rest: () => Promise<void>, drawn: () => void) {
     const r = this.renderer;
     await this.post.ready(r);
     for (const s of this.slots) {
@@ -270,6 +270,7 @@ export class Engine {
         await rest();
       }
       culled.forEach((o) => (o.frustumCulled = true));
+      drawn();
     }
     r.setClearColor(0, 0);
     for (const t of ["flood", "lens", "flip"] as const) this.post.output(r, 0, 0.5, t, true);

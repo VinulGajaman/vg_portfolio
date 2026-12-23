@@ -10,8 +10,10 @@
  * tracks the same value. Nothing else on screen.
  * Count: the shown value is min(real progress, timed ramp). The ramp runs 0 → 100 over RAMP_S with
  * power2.inOut, so the count is always visible from 000 even when everything is cached; real
- * progress (document.fonts.ready = 40%, hero media decode [data-preload-media] = 60%) can only
- * hold it back. Forced complete at MAX_MS.
+ * progress can only hold it back: fonts 8%, hero media [data-preload-media] 12%, and on pages with
+ * the 3D journey its files, shaders and first pictures 80% (lib/journey-load). So Enter opens a
+ * site that is complete. Fonts and media are given up at MAX_MS, the 3D world at WORLD_MS: it then
+ * goes on loading behind the hero.
  * At 100 the counter plays its outro (rises out of its mask, the line fades), then a simple "Enter"
  * button appears on its own: clicking it starts the background music (browsers only allow sound
  * after a user gesture), then the panels lift.
@@ -25,12 +27,14 @@ import { gsap, ScrollTrigger } from "@/lib/gsap";
 import { isPlus } from "@/lib/motion-tokens";
 import { lockScroll, unlockScroll } from "@/lib/scroll";
 import { setUI, startIntro } from "@/lib/store";
+import { journeyLoad } from "@/lib/journey-load";
 import { startMusic } from "@/components/ui/SoundToggle";
 import { EnterButton } from "./EnterButton";
 
 const RAMP_S = 1.8;
 const HOLD_S = 0.25;
 const MAX_MS = 4000;
+const WORLD_MS = 16000;
 const TAN7 = Math.tan((7 * Math.PI) / 180); // 0.1228
 
 /** Clip polygon for a panel lifting on a 7° slant; p = 0 covers the screen, p = 1 is gone. */
@@ -77,6 +81,20 @@ export function Preloader() {
     window.scrollTo(0, 0);
 
     let real = 0;
+    let given = false;
+    // Between two steps of the 3D world the count creeps on, slower and slower, so that it never looks stuck.
+    const world = !!document.querySelector(".journey-canvas");
+    let crept = 0;
+    let last = performance.now();
+    const whole = () => {
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      if (!world) return real;
+      const v = given ? 1 : journeyLoad.value;
+      crept = v >= 1 ? 1 : Math.max(v, crept + (Math.min(0.97, v + 0.22) - crept) * (1 - Math.exp(-dt / 4)));
+      return real * 0.2 + crept * 80;
+    };
     let fontsPart = 0;
     let mediaPart = 0;
     let exiting = false;
@@ -92,7 +110,7 @@ export function Preloader() {
     const exit = () => {
       if (exiting || killed) return;
       exiting = true;
-      setUI({ waiting: false });
+      setUI({ waiting: false, leaving: true });
       const lift = { dark: 0, accent: 0 };
       const setClips = () => {
         panel.style.clipPath = slant(lift.dark);
@@ -102,7 +120,7 @@ export function Preloader() {
         .timeline({
           delay: 0.05,
           onComplete: () => {
-            setUI({ preloader: false });
+            setUI({ preloader: false, leaving: false });
             unlockScroll("preloader");
             ScrollTrigger.refresh();
             setDone(true);
@@ -158,13 +176,16 @@ export function Preloader() {
     const tick = () => {
       if (killed || exiting) return;
       if (!root.getClientRects().length) return skip();
-      shown = Math.min(ramp.v, real);
+      // The last stretch runs up quickly instead of jumping.
+      const goal = Math.min(ramp.v, whole());
+      shown = Math.min(goal, shown + Math.max(1.2, (goal - shown) * 0.12));
       render();
       if (shown >= 100) arm();
     };
     gsap.ticker.add(tick);
     const rampTween = gsap.to(ramp, { v: 100, duration: RAMP_S, ease: "power2.inOut", delay: 0.15 });
     const force = window.setTimeout(() => (real = 100), MAX_MS);
+    const giveUp = window.setTimeout(() => (given = true), WORLD_MS);
 
     const update = () => {
       real = Math.min(100, fontsPart + mediaPart);
@@ -198,7 +219,8 @@ export function Preloader() {
       gsap.ticker.remove(tick);
       rampTween.kill();
       window.clearTimeout(force);
-      setUI({ preloader: false, waiting: false });
+      window.clearTimeout(giveUp);
+      setUI({ preloader: false, waiting: false, leaving: false });
       unlockScroll("preloader");
     };
   }, []);

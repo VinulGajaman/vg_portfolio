@@ -1125,6 +1125,39 @@ html.has-cursor [data-cursor="play"] * {
   opacity: 0;
   transition: opacity 0.9s;
 }
+/* Only on slow connections, when someone scrolls on before the 3D world is there. */
+.journey-wait {
+  position: fixed;
+  z-index: 3;
+  /* Where the picture will be: right of the copy, on phones below it. */
+  left: 74%;
+  top: 46svh;
+  width: min(220px, 50vw);
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: 13px;
+  color: rgb(255 255 255 / 0.65);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.4s, visibility 0.4s;
+}
+.journey-wait[data-on="1"] {
+  opacity: 1;
+  visibility: visible;
+}
+.journey-wait i {
+  display: block;
+  height: 1px;
+  margin-top: 12px;
+  background: linear-gradient(var(--color-accent), var(--color-accent)) no-repeat 0 0 / calc(var(--load, 0) * 100%) 100%, rgb(255 255 255 / 0.18);
+}
+@media (max-width: 809px) {
+  .journey-wait {
+    left: 50%;
+    top: 56svh;
+  }
+}
 .journey-ready .journey-canvas {
   opacity: 1;
 }

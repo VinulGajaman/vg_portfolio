@@ -13,6 +13,7 @@ import { getScrollY } from "@/lib/scroll";
 import { useReducedMotion } from "@/lib/hooks";
 import { getUI, subscribeUI } from "@/lib/store";
 import type { Engine } from "@/three/engine";
+import { journeyLoad } from "@/lib/journey-load";
 import { fromStory, toStory } from "@/three/script";
 
 const smooth = (x: number) => {
@@ -20,7 +21,7 @@ const smooth = (x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Comes back when the splash stands still, or when it is over and the hero has made its entrance. */
+/** Comes back while the splash covers the page, or when it is over and the hero has made its entrance. */
 let since = 0;
 if (typeof window !== "undefined")
   subscribeUI(() => {
@@ -30,7 +31,7 @@ if (typeof window !== "undefined")
 async function quiet() {
   for (;;) {
     const ui = getUI();
-    if (ui.preloader ? ui.waiting : !ui.transitioning && since && performance.now() - since > 2600) return;
+    if (ui.preloader ? !ui.leaving : !ui.transitioning && since && performance.now() - since > 2600) return;
     await new Promise((ok) => setTimeout(ok, 50));
   }
 }
@@ -39,6 +40,7 @@ type Beat = { el: HTMLElement; id: string; fill: [number, number] | null; from: 
 
 export function JourneyCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const waitRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   /** Counts up when the graphics driver takes the context away (phones do, after switching apps). */
   const [life, setLife] = useState(0);
@@ -48,6 +50,7 @@ export function JourneyCanvas() {
     const html = document.documentElement;
     if (!canvas) return;
     if (reduce) {
+      journeyLoad.reach(1);
       html.classList.add("journey-off");
       ScrollTrigger.refresh();
       return () => html.classList.remove("journey-off");
@@ -58,6 +61,8 @@ export function JourneyCanvas() {
     let visible = false;
 
     const off = () => {
+      // Nothing to wait for any more.
+      journeyLoad.reach(1);
       html.classList.add("journey-off");
       html.classList.remove("journey-ready");
       ScrollTrigger.refresh();
@@ -98,6 +103,13 @@ export function JourneyCanvas() {
       if (on !== visible) {
         visible = on;
         canvas.style.visibility = on ? "visible" : "hidden";
+      }
+      // Whoever is quicker than the 3D world sees how far it is, never an empty page.
+      const bar = waitRef.current;
+      if (bar) {
+        const late = !engine && !html.classList.contains("journey-off") && y > window.innerHeight * 0.25;
+        bar.dataset.on = late ? "1" : "0";
+        if (late) bar.style.setProperty("--load", journeyLoad.value.toFixed(3));
       }
     };
 
@@ -197,15 +209,17 @@ export function JourneyCanvas() {
         engine = e;
         onSize();
         html.classList.add("journey-ready");
+        journeyLoad.reach(1);
       } catch (err) {
         console.error("3D journey could not start", err);
         off();
       }
     };
-    const id = window.setTimeout(start, 200);
+    const id = window.setTimeout(start, 30);
 
     return () => {
       dead = true;
+      journeyLoad.reset();
       clearTimeout(id);
       gsap.ticker.remove(tick);
       ro.disconnect();
@@ -229,5 +243,13 @@ export function JourneyCanvas() {
   }, [reduce, life]);
 
   // A fresh canvas per mode: a disposed WebGL context cannot be reused.
-  return <canvas key={reduce ? "off" : life} ref={ref} aria-hidden className="journey-canvas" />;
+  return (
+    <>
+      <canvas key={reduce ? "off" : life} ref={ref} aria-hidden className="journey-canvas" />
+      <div ref={waitRef} aria-hidden className="journey-wait" data-on="0">
+        <span>Loading</span>
+        <i />
+      </div>
+    </>
+  );
 }

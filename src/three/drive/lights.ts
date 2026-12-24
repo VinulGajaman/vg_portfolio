@@ -1,5 +1,5 @@
-/** The lanterns of the paper film come down: some stand along the road, all the others settle on the sea. */
-import { CylinderGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Float32BufferAttribute, Mesh, NoBlending, ShaderMaterial, Vector4, type IUniform } from "three";
+/** The lanterns of the paper film come down and settle on the sea; others of their kind stand along the road. */
+import { CylinderGeometry, type BufferGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Float32BufferAttribute, Mesh, NoBlending, ShaderMaterial, Vector4, type IUniform } from "three";
 import { AIRC } from "../paper/glsl";
 import { CLEAR } from "../paper/flock";
 import { GLOW, HUB, type Lamps } from "../paper/lamps";
@@ -11,6 +11,9 @@ import { ADD, type U } from "./world";
 /** Lanterns beside the road, both rows together; so many of them are behind the car. */
 export const POSTS = 72;
 export const BEHIND = 5;
+/** Half the height of the paper of such a lantern. */
+const TALL = 0.24;
+
 export class Lights {
   readonly mesh: Mesh;
   /** Their light on the water. */
@@ -97,13 +100,20 @@ export class Lights {
     this.glints.renderOrder = 3;
     u.tW = own.tW;
 
-    // The lights of the road: a slim iron post with a ring of frosted glass under its cap. Short on the wall, tall on the other side.
+    // The lights of the road are paper lanterns too, the kind the film is full of. These stand still: on top of the wall, and on iron posts along the rock.
     const b = new InstancedBufferGeometry();
-    const tube = (r0: number, r1: number, y0: number, y1: number, kind: number) => {
-      const g = new CylinderGeometry(r1, r0, y1 - y0, low ? 8 : 14).translate(0, (y0 + y1) / 2, 0).toNonIndexed();
-      return { p: Array.from(g.getAttribute("position").array), n: Array.from(g.getAttribute("normal").array), k: new Array(g.getAttribute("position").count).fill(kind) as number[] };
-    };
-    const all = [tube(0.075, 0.062, -1.1, -0.1, 0), tube(0.1, 0.1, -0.1, -0.075, 0), tube(0.078, 0.078, -0.075, 0.15, 1), tube(0.125, 0.115, 0.15, 0.185, 0), tube(0.115, 0.02, 0.185, 0.215, 0)];
+    const part = (g: BufferGeometry, kind: number) => ({ p: Array.from(g.getAttribute("position").array), n: Array.from(g.getAttribute("normal").array), k: new Array(g.getAttribute("position").count).fill(kind) as number[] });
+    const tube = (r0: number, r1: number, y0: number, y1: number) => part(new CylinderGeometry(r1, r0, y1 - y0, low ? 8 : 16).translate(0, (y0 + y1) / 2, 0).toNonIndexed(), 0);
+    // The paper: a belly, drawn in a little between its eight ribs.
+    const paper1 = new CylinderGeometry(1, 1, TALL * 2, low ? 16 : 32, low ? 6 : 10, true);
+    const at = paper1.getAttribute("position");
+    for (let i = 0; i < at.count; i++) {
+      const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+      const r = 0.215 * Math.sqrt(1 - 0.62 * (y / TALL) ** 2) * (1 - 0.035 * Math.sin(Math.atan2(x, z) * 4) ** 2);
+      at.setXYZ(i, x * r, y, z * r);
+    }
+    paper1.computeVertexNormals();
+    const all = [part(paper1.toNonIndexed(), 1), tube(0.15, 0.15, -0.3, -0.275), tube(0.135, 0.14, -0.275, -TALL + 0.004), tube(0.14, 0.135, TALL - 0.004, TALL + 0.022), tube(0.07, 0.05, TALL + 0.022, TALL + 0.05), tube(0.045, 0.036, -1.1, -0.3)];
     b.setAttribute("position", new Float32BufferAttribute(all.flatMap((o) => o.p), 3));
     b.setAttribute("normal", new Float32BufferAttribute(all.flatMap((o) => o.n), 3));
     b.setAttribute("aGlass", new Float32BufferAttribute(all.flatMap((o) => o.k), 1));
@@ -111,8 +121,14 @@ export class Lights {
     b.instanceCount = POSTS;
     this.stands = new Mesh(b, new ShaderMaterial({
       uniforms: { ...own, uPost: { value: this.posts } }, blending: NoBlending,
-      vertexShader: `attribute float iN,aGlass; varying vec3 vP,vN,vL; varying float vG,vOn,vThin; uniform vec4 uPost[${POSTS}]; uniform vec3 uEye; void main(){ vec4 b=uPost[int(iN+.5)]; vec3 v=position; if(iN<${POSTS / 2}.-.5) v.y=max(v.y,-.31); float z=distance(b.xyz,uEye), wide=max(1.,z*.011); v.xz*=wide; vThin=1./wide; vL=v; vP=b.xyz+v; vN=normal; vG=aGlass; vOn=b.w; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
-      fragmentShader: `varying vec3 vP,vN,vL; varying float vG,vOn,vThin; uniform vec3 uHaze,uEye; void main(){ vec3 V=vP-uEye; float t=length(V); V/=t; vec3 N=normalize(vN); float cs=max(dot(-V,N),0.); vec3 c; if(vG>.5){ float core=exp(-pow((vL.y-.03)/.075,2.)); c=mix(vec3(.05,.035,.028),(vec3(1.,.40,.10)*1.6+vec3(1.,.62,.30)*2.6*core*cs)*(.35+.65*vThin),clamp(vOn,0.,1.6)); } else { c=vec3(.050,.040,.035)*(uHaze*1.6)+uHaze*.5*pow(1.-cs,4.)+${EMBER}*vOn*.10*exp(-max(-vL.y-.07,0.)*5.)*(N.y>.5?2.:1.); } gl_FragColor=vec4(c,t); }`,
+      vertexShader: `attribute float iN,aGlass; varying vec3 vP,vN,vL; varying float vG,vOn,vThin,vF; uniform vec4 uPost[${POSTS}]; uniform vec3 uEye; uniform float uTime; void main(){ vec4 b=uPost[int(iN+.5)]; vec3 v=position; if(iN<${POSTS / 2}.-.5) v.y=max(v.y,-.31); float z=distance(b.xyz,uEye), wide=max(1.,z*.0046); vL=v; v.xz*=wide; vThin=1./wide; vP=b.xyz+v; vN=normal; vG=aGlass; vOn=b.w; vF=.93+.07*sin(uTime*(5.+fract(b.x*.37)*4.)+b.z)*sin(uTime*2.3+b.x); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
+      fragmentShader: `varying vec3 vP,vN,vL; varying float vG,vOn,vThin,vF; uniform vec3 uHaze,uEye; ${GLOW}
+      void main(){ vec3 V=vP-uEye; float t=length(V); V/=t; vec3 N=normalize(vN); float cs=max(dot(-V,N),0.); vec3 c;
+        if(vG>.5){ // The flame stands low inside; its light comes through the paper where one looks straight at it.
+          float h=vL.y/${TALL}, a=atan(vL.x,vL.z)/6.2832+.5; vec3 lit1=lantern(h,a,false,vF,N,V); float core=exp(-pow((h+.42)/.42,2.)); lit1+=vec3(1.,.45,.13)*.8*core*cs*cs*vF; lit1*=.93+.07*smoothstep(.10,.22,abs(fract(h*5.)-.5)); lit1*=mix(1.,1.5,smoothstep(25.,110.,t))*(.4+.6*vThin);
+          c=mix(vec3(.30,.10,.05)*(uHaze+.05)*(.5+.5*cs),lit1,clamp(vOn,0.,1.6)); }
+        else c=vec3(.055,.040,.032)*(uHaze*1.6)+uHaze*.5*pow(1.-cs,4.)+${EMBER}*vOn*.10*exp(-max(-vL.y-.26,0.)*5.)*(N.y>.5?2.:1.);
+        gl_FragColor=vec4(c,t); }`,
     }));
     this.stands.frustumCulled = false;
   }

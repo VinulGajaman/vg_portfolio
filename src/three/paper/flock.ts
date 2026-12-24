@@ -27,6 +27,7 @@ export class Flock {
     const base = sheet();
     const g = new InstancedBufferGeometry();
     for (const [k, a] of Object.entries(base.attributes)) g.setAttribute(k, a);
+    g.setIndex(base.index);
     g.setAttribute("iB", new InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, () => r()), 4));
     g.instanceCount = count;
     const more: U = (this.more = { ...u, uFly: { value: new Vector3() }, uAt: { value: new Vector3() }, uJoin: { value: 0 } });

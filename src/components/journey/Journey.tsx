@@ -5,13 +5,13 @@ import { Eyebrow } from "@/components/ui/Eyebrow";
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { getMediaMap } from "@/lib/media.server";
-import { about, aboutMoon, ctaLabels, dropHint, stackHint } from "@/content/site";
+import { about, aboutMoon, ctaLabels, dropHint, driveHints, stackHint } from "@/content/site";
 import { skillGroups, stack } from "@/content/stack";
 import { expertise, expertiseRows } from "@/content/expertise";
-import { processSection, processSteps } from "@/content/process";
+import { carCredit, processSection, processSteps } from "@/content/process";
 import { projects } from "@/content/projects";
 import { education, experience, roles } from "@/content/experience";
-import { FEATURED, FLIGHT, LENGTH, PAPER } from "@/three/script";
+import { DRIVE, FEATURED, FLIGHT, LENGTH, PAPER, ROAD } from "@/three/script";
 import { AboutHint } from "./AboutHint";
 import { JourneyCanvas } from "./JourneyCanvas";
 import { Beat, Stage } from "./Stage";
@@ -33,6 +33,13 @@ const film = (a: number, b: number) => [a, b, 0.12].map((s) => (s / (FLIGHT + 1)
 /** The same for the film of paper. */
 const SHEETS: [number, number][] = [[4.95, 5.62], [6.62, 7.5], [8.0, 8.66], [9.4, 10.3], [10.95, 11.7]];
 const sheet = (a: number, b: number) => [a, b, 0.12].map((s) => (s / (PAPER + 1)).toFixed(4)).join(",");
+
+/** And for the night drive. */
+const road = (a: number, b: number) => [a, b, 0.12].map((s) => (s / (DRIVE + 1)).toFixed(4)).join(",");
+
+/** What the hand can do there, and while which words are lit one after the other. */
+const HINTS: [number, number][] = [[1.75, 3.1], [4.35, 5.75]];
+const say = ([a, b]: [number, number]) => [a + 0.2, a + (b - a) * 0.68].map((s) => (s / (DRIVE + 1)).toFixed(4)).join(",");
 
 /** Titles are kept in capitals; where they are set in small letters these keep theirs. */
 const NAMES: Record<string, string> = { ai: "AI", devops: "DevOps", web3: "Web3" };
@@ -148,20 +155,40 @@ export function Journey() {
       </Stage>
 
       <Stage id="process" labelledBy="process-title" screens={LENGTH.process}>
-        <Beat from={0.13} to={0.81} className="journey-beat--head">
+        <Beat from={0.13} to={0.81} drive={road(4.4, 9.9)} className="journey-beat--head">
           <h2 id="process-title" className="type-ui text-white/85">
             <span className="text-accent">{processSection.eyebrow}</span>
             <span aria-hidden> / </span>
-            {processSection.title.join(" ")}
+            {calm(processSection.title.join(" "))}
           </h2>
         </Beat>
         {processSteps.map((s, i) => (
-          <Beat key={s.index} from={i === 0 ? 0.13 : 0.15 + i * 0.1625} to={0.15 + (i + 1) * 0.1625}>
-            <p className="type-ui text-accent">{s.index}</p>
+          <Beat key={s.index} from={i === 0 ? 0.13 : 0.15 + i * 0.1625} to={0.15 + (i + 1) * 0.1625} drive={road(...ROAD[i])}>
+            <p className="step-n type-ui text-accent">{s.index}</p>
             <h3 className="journey-title journey-title--big mt-3">{s.title}</h3>
-            <p className="type-body mt-4 text-white/85">{s.copy}</p>
+            <p className="step-copy type-body mt-4 text-white/85" data-fill={say(ROAD[i])} style={{ ["--n" as string]: s.copy.split(" ").length }}>
+              {s.copy.split(" ").map((w, k) => (
+                <Fragment key={k}>
+                  <span style={{ ["--i" as string]: k }}>{w}</span>{" "}
+                </Fragment>
+              ))}
+            </p>
           </Beat>
         ))}
+        {driveHints.map((h, i) => (
+          <Beat key={h.mouse} from={0} to={0} drive={road(...HINTS[i])} className="journey-beat--bare drive-hint">
+            <p className="type-small text-white/80">
+              <span className="pointer-coarse:hidden">{h.mouse}</span>
+              <span className="hidden pointer-coarse:inline">{h.touch}</span>
+            </p>
+          </Beat>
+        ))}
+        <Beat from={0} to={0} drive={road(4.4, 9.9)} className="car-credit">
+          <a href={carCredit.href} target="_blank" rel="noreferrer">
+            {carCredit.text}
+          </a>
+          , {carCredit.note}
+        </Beat>
       </Stage>
 
       <Stage id="work" labelledBy="work-title" screens={LENGTH.work}>

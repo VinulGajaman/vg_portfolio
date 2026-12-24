@@ -84,7 +84,7 @@ export function JourneyCanvas() {
         const r = s.getBoundingClientRect();
         const old = beats.find((b) => b.el === el);
         const fill = el.querySelector<HTMLElement>("[data-fill]")?.dataset.fill?.split(",").map(Number) as [number, number] | undefined;
-        const own = (html.classList.contains("flight") && el.dataset.flight) || (html.classList.contains("paper") && el.dataset.paper);
+        const own = (html.classList.contains("flight") && el.dataset.flight) || (html.classList.contains("paper") && el.dataset.paper) || (html.classList.contains("drive") && el.dataset.drive);
         const [from, to, edge] = own ? own.split(",").map(Number) : [Number(el.dataset.from), Number(el.dataset.to), Number(el.dataset.edge)];
         return { el, id: s.id, fill: fill ?? null, from, to, top: r.top + window.scrollY, height: r.height, shown: old?.shown ?? -1, edge };
       });

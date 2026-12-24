@@ -17,11 +17,12 @@ import { Liquid } from "./liquid";
 import { BlackDrop } from "./chapters/blackdrop";
 import { Paper } from "./chapters/paper";
 import { expertiseScene } from "./expertise-scene";
+import { processScene } from "./process-scene";
 import { Cradle } from "./chapters/cradle";
 import { Vault } from "./chapters/vault";
 import { Shaft } from "./chapters/shaft";
 import type { Chapter, Tier } from "./types";
-import { YEARS, FEATURED, FLIGHT, PAPER, lengthen } from "./script";
+import { YEARS, FEATURED, FLIGHT, PAPER, DRIVE, lengthen } from "./script";
 
 function steel(color: number, roughness: number, metalness = 1) {
   return new MeshStandardMaterial({ color: new Color(color), roughness, metalness });
@@ -57,6 +58,9 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   const about = aboutScene();
   // Everything that comes over the network, at once.
   const expert = expertiseScene();
+  // The night drive goes on from the last picture of the paper film, so it needs that one before it.
+  const drive = processScene() === "drive" && expert === "paper" ? fetch(`/models/car${s}.bin`) : null;
+  drive?.catch(() => undefined);
   const fall = expert === "meteor" || expert === "flight" ? fetch(`/models/meteor${s}.bin`) : null;
   fall?.catch(() => undefined);
   // Scenes that only the address asks for: their code is fetched only then.
@@ -67,6 +71,8 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     silk: expert === "silk" ? import("./chapters/silk") : null,
     meteor: fall ? import("./chapters/meteor") : null,
     flight: expert === "flight" ? import("./chapters/flight") : null,
+    drive: drive ? import("./chapters/drive") : null,
+    car: drive ? import("./drive/car") : null,
   };
   Object.values(extra).forEach((e) => e?.catch(() => undefined));
   const bodies = [about !== "moon" ? fetch(`/models/whale${s}.bin`) : null, fetch(`/models/giant${s}.bin`)] as const;
@@ -77,7 +83,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     load(`rock_g${s}`, false, true),
     // Only for the circuit board.
     ...[tier === "high" ? "pcb_mask" : "pcb_mask_s", "pcb_glow", "pcb_ao"].map((n) => (expert === "board" ? load(n, false, false) : null)),
-    ...["monolith", "pcb", "cradle", "vault", "shaft"].map((n) => (n === "pcb" && expert !== "board" ? null : glb.loadAsync(`${n}.glb`))),
+    ...["monolith", "pcb", "cradle", "vault", "shaft"].map((n) => ((n === "pcb" && expert !== "board") || (n === "cradle" && drive) ? null : glb.loadAsync(`${n}.glb`))),
     // The ocean has no moon.
     ...(about === "shoal" ? [] : [load(`moon_c${s}`, true, false), load(`moon_s${s}`, false, false), load("moon_h", false, false)]),
   ] as const);
@@ -180,8 +186,17 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     : new Paper(ctx, stack);
   await breathe();
   make(board);
-  const newton = new Cradle(ctx, root(cradle), materials);
-  if ("next" in board) board.next = newton;
+  let newton: Chapter;
+  if (extra.drive && board instanceof Paper) {
+    const { loadCar } = await extra.car!;
+    newton = new (await extra.drive).Drive(ctx, board, ocean, await loadCar(drive!));
+    board.sharp = true;
+    lengthen(DRIVE, "process");
+    document.documentElement.classList.add("drive");
+  } else {
+    const balls = (newton = new Cradle(ctx, root(cradle), materials));
+    if ("next" in board) board.next = balls;
+  }
   await breathe();
   make(newton);
   const safe = new Vault(ctx, root(vault), materials, FEATURED.map((s) => projects.find((p) => p.slug === s)!.index));
@@ -199,7 +214,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     // From the living ocean it is one single shot: same sea, same sun, no transition at all.
     slot("stack", stack, about === "shoal" ? "cut" : "flip", 0),
     slot("expertise", board, expert === "paper" ? "cut" : "fade", expert === "board" ? 1 : 0),
-    slot("process", newton, "fade", 1.05),
+    slot("process", newton, extra.drive ? "cut" : "fade", extra.drive ? 0 : 1.05),
     slot("work", safe, "lens", 1.05),
     slot("experience", rise, "flood", 0.9),
     slot("contact", sea.contact, "drain", -1),

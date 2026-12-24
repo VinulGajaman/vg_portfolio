@@ -94,7 +94,7 @@ const WIDE = 0.98;
 const HOLE = 0.085;
 
 /** Where the five lanterns wait, and how the next scene is turned to face the spiral. */
-const HOME = new Vector3(0, 57.5, -992);
+export const HOME = new Vector3(0, 57.5, -992);
 const FACE = 0.7;
 /** The titles: words in every line, and when each is there. */
 const WORDS = [[1, 1, 2], [2, 1, 1], [1, 1], [1, 1], [3, 1], [2, 2]];
@@ -162,6 +162,8 @@ export class Paper implements Chapter {
   private m = new Matrix4();
   /** The next scene, for the last picture. */
   next: Cradle | null = null;
+  /** The next scene has no lens blur: this one gives it up before. */
+  sharp = false;
   private lie = new Matrix4();
   private sides = [new Vector3(), new Vector3(), new Vector3()] as const;
   private track: Track;
@@ -169,7 +171,7 @@ export class Paper implements Chapter {
   private waves: Waves;
   private clouds: Clouds;
   private flock: Flock;
-  private lamps: Lamps;
+  readonly lamps: Lamps;
   /** The same sheet as the plane, for everything that comes after it. */
   private hero: Mesh;
   private heroU: U;
@@ -467,6 +469,10 @@ export class Paper implements Chapter {
   enter() {
     this.fresh = true;
   }
+  /** Its sun, night and air, for the scene that goes on from here. */
+  get light() {
+    return this.u;
+  }
 
   private wideOn(deg: number, aspect: number) {
     return (Math.atan(Math.tan((deg * Math.PI) / 360) * Math.max(1, Math.min(1.75, 1.05 / aspect))) * 360) / Math.PI;
@@ -713,7 +719,7 @@ export class Paper implements Chapter {
     const p = this.p;
     const lookAt = s < OFF ? lerp(30, 4.2, on) : lerp(lerp(5, 9, off), 48, ss(SHOW - 0.3, SHOW, s));
     p.uFocus.value = s > 4.5 ? lerp(48, by(FOCUS, s), ss(4.5, 4.7, s)) : lookAt;
-    p.uWideOpen.value = lerp(0, s < OFF ? 0.02 : 0.026, ss(0.5, 0.9, s));
+    p.uWideOpen.value = lerp(0, s < OFF ? 0.02 : 0.026, ss(0.5, 0.9, s)) * (this.sharp ? ss(11.98, 11.55, s) : 1);
     p.uAspect.value = aspect;
     a.copy(cam.position).addScaledVector(SUN, 1000).project(cam);
     const facing = b.set(0, 0, -1).applyQuaternion(cam.quaternion).dot(SUN);
@@ -882,6 +888,21 @@ export class Paper implements Chapter {
     this.soft.setSize(Math.ceil(x / 2), Math.ceil(y / 2));
     this.rays.setSize(Math.ceil(x / 4), Math.ceil(y / 4));
     (this.p.uPx.value as Vector2).set(1 / this.rays.width, 1 / this.rays.height);
+  }
+
+  /** Its world without lanterns, seen by whatever its camera has been set to: the next scene comes out of it. */
+  behind() {
+    const r = this.ctx.renderer;
+    this.fit();
+    const { mesh, five } = this.lamps;
+    const on = [mesh.visible, five.visible];
+    mesh.visible = five.visible = false;
+    r.setRenderTarget(this.shot);
+    r.setClearColor(0, 1);
+    r.clear();
+    r.render(this.world, this.camera);
+    [mesh.visible, five.visible] = on;
+    return this.shot.texture;
   }
 
   prerender() {

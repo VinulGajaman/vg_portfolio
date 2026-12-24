@@ -54,16 +54,20 @@ export function sheet() {
     // How soon this corner folds: the middle first.
     id.push(Math.abs(i - 4) / 4);
   };
+  // Every corner once, shared by the faces round it: thousands of these fly at a time, and each corner has to find its way.
+  const index: number[] = [];
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) put(i, j);
   for (let j = 0; j < ROWS - 1; j++)
     for (let i = 0; i < COLS - 1; i++) {
       const turn = i < 4 === j < 2;
       const q = turn ? [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] : [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]];
-      q.forEach(([a, b]) => put(i + a, j + b));
+      q.forEach(([a, b]) => index.push((j + b) * COLS + i + a));
     }
   const g = new BufferGeometry();
   ["position", "aBoat", "aBird", "aLamp"].forEach((n, k) => g.setAttribute(n, new Float32BufferAttribute(kinds[k], 3)));
   g.setAttribute("aUv", new Float32BufferAttribute(uv, 2));
   g.setAttribute("aLate", new BufferAttribute(new Float32Array(id), 1));
+  g.setIndex(index);
   return g;
 }
 

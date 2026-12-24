@@ -13,8 +13,12 @@ export const LENGTH: Record<keyof typeof SCREENS, number> = { about: 3.8, stack:
 export const FLIGHT = 10;
 /** The film of paper. */
 export const PAPER = 12;
-export const lengthen = (screens: number) => {
-  SCREENS.expertise = LENGTH.expertise = screens;
+/** The night drive of the Process. */
+export const DRIVE = 10;
+/** When each of its titles stands there, in screens. */
+export const ROAD: [number, number][] = [[4.6, 5.85], [5.97, 7.2], [7.32, 8.5], [8.62, 9.85]];
+export const lengthen = (screens: number, id: "expertise" | "process" = "expertise") => {
+  SCREENS[id] = LENGTH[id] = screens;
 };
 
 /** The Tech Stack is told by the black drop first, then by the stone giant: screens that belong to the drop, with the first one. */

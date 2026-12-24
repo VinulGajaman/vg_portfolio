@@ -44,6 +44,7 @@ export const navLinks = [
   { label: "Home", anchor: "hero" },
   { label: "About", anchor: "about" },
   { label: "Expertise", anchor: "expertise" },
+  { label: "Approach", anchor: "process" },
   { label: "Work", anchor: "work" },
   { label: "Experience", anchor: "experience" },
   { label: "Contact", anchor: "contact" },
@@ -182,6 +183,12 @@ export const dropHint = {
   mouse: "Your hand is the magnet. Drag to spin it, hold for full power.",
   touch: "Your finger is the magnet. Swipe to spin it, hold for full power.",
 } as const;
+
+/** The night drive: round the car, and at the wheel. */
+export const driveHints = [
+  { mouse: "Move your light over the car. Hold to send a wave of light.", touch: "Swipe your light over the car. Hold to send a wave of light." },
+  { mouse: "Move to steer. Hold for full power.", touch: "Swipe to steer. Hold for full power." },
+] as const;
 
 export const stackHint = {
   mouse: "Move the light over the stone. Hold to set the letters on fire.",

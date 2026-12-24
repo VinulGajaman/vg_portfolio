@@ -28,6 +28,7 @@ export class Lamps {
     const g = new InstancedBufferGeometry();
     for (const k of ["aUv", "aLamp"]) g.setAttribute(k, base.getAttribute(k));
     g.setAttribute("position", base.getAttribute("position"));
+    g.setIndex(base.index);
     g.setAttribute("iL", new InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, () => r()), 4));
     g.instanceCount = count;
     const more: U = (this.more = { ...u, uUp: { value: 0 }, uGather: { value: 0 }, uBurn: { value: 0 }, uFive: { value: this.places }, uDim: { value: 1 } });
@@ -42,6 +43,7 @@ export class Lamps {
     }));
     const f = new InstancedBufferGeometry();
     for (const k of ["position", "aUv", "aLamp"]) f.setAttribute(k, base.getAttribute(k));
+    f.setIndex(base.index);
     f.setAttribute("iN", new InstancedBufferAttribute(new Float32Array([0, 1, 2, 3, 4]), 1));
     f.instanceCount = 5;
     this.five = new Mesh(f, new ShaderMaterial({

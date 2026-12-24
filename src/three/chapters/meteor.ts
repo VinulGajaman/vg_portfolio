@@ -12,7 +12,7 @@ import { NOISE } from "../glsl";
 import { AIRY, BODIES, FLAME, Plasma, SKYDOME } from "../plasma";
 import type { Chapter, Ctx } from "../types";
 import { clamp, damp, lerp, rng, ss } from "../util";
-import { cradleView, type Cradle } from "./cradle";
+import { lastView } from "../last-view";
 
 export type Piece = { geo: BufferGeometry; c: Vector3; reach: number };
 
@@ -129,8 +129,6 @@ export class Meteor implements Chapter {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(42, 1, 0.08, 4000);
   readonly fov = 42;
-  /** The next scene, for the last picture. */
-  next: Cradle | null = null;
   private u;
   private plasma: Plasma;
   private pieces: { mesh: Mesh; c: Vector3; to: Vector3; axis: Vector3; speed: number; spin: number; drag: number; reach: number; push: Vector3; pushed: Vector3; melt: number }[] = [];
@@ -155,7 +153,6 @@ export class Meteor implements Chapter {
   private held = false;
   private rand = rng(41);
   private key = new Array<number>(lane).fill(0);
-  private theta = new Float32Array(5);
   private a = new Vector3();
   private b = new Vector3();
   private c = new Vector3();
@@ -181,7 +178,7 @@ export class Meteor implements Chapter {
       tCast: { value: depth }, uCastM: { value: new Matrix4().multiplyMatrices(this.sunlens.projectionMatrix, this.sunlens.matrixWorldInverse) }, tG: { value: ctx.textures.rock_g },
       uDrift: { value: this.drift }, uFlow: { value: 0 }, uBend: { value: this.bend }, uDeck: { value: -60 }, uCloud: { value: 1 },
       uB: { value: Array.from({ length: BODIES }, () => new Vector4()) }, uHot: { value: new Float32Array(BODIES) }, uFire: { value: 1 }, uShaft: { value: 0 }, uCore: { value: 0 }, uSwirl: { value: 0 },
-      uBolt: { value: new Vector3(0, -80, -60) }, uFlash: { value: 0 }, uHeat: { value: 1 }, uSteel: { value: 0 }, tEnv: { value: null as unknown },
+      uBolt: { value: new Vector3(0, -80, -60) }, uFlash: { value: 0 }, uHeat: { value: 1 }, uSteel: { value: 0 },
       uMelt: { value: 0 }, uC: { value: new Vector3() }, uGlow: { value: 0 }, uHand: { value: new Vector3() }, uAspect: { value: 1 }, uStreak: { value: 1 }, uPx: { value: 0.001 }, uBroken: { value: 0 },
     });
     this.plasma = new Plasma(low, u);
@@ -210,7 +207,7 @@ export class Meteor implements Chapter {
     const rock = new ShaderMaterial({
       uniforms: u,
       vertexShader: `${place} varying vec3 vP,vL,vN,vM; varying vec4 vK; void main(){ vec3 l,n; vec3 p=place(l,n); vL=l; vN=n; vK=aK; mat3 R=mat3(modelMatrix); vM=R*n; vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `varying vec3 vP,vL,vN,vM; varying vec4 vK; uniform vec3 uEye; uniform float uMelt,uSteel,uGlow; uniform samplerCube tEnv; uniform mat4 modelMatrix; ${NOISE}${SKYDOME}${FLAME}${AIRY}${STONE}${lamp}
+      fragmentShader: `varying vec3 vP,vL,vN,vM; varying vec4 vK; uniform vec3 uEye; uniform float uMelt,uSteel,uGlow; uniform mat4 modelMatrix; ${NOISE}${SKYDOME}${FLAME}${AIRY}${STONE}${lamp}
       void main(){
         vec3 V=uEye-vP; float dist=length(V); V/=dist; mat3 R=mat3(modelMatrix); vec3 n0=normalize(vN);
         float cr=vK.y*2.55, deep=vK.z*12.75, cave=smoothstep(.2,.45,vK.w)*smoothstep(.85,.6,vK.w), torn=smoothstep(.75,.95,vK.w);
@@ -246,7 +243,7 @@ export class Meteor implements Chapter {
         c+=vec3(1.,.2,.026)*uFire*open*fr*.9*occ*smoothstep(.0,.9,F.z*.5+.3);
         c+=flame(t)*(1.-.45*cav*(1.-uMelt))*.72;
         if(uMelt>.01){ // A drop: skin of liquid metal, then steel.
-          vec3 g=normalize(vM+.10*(1.-uSteel)*(vec3(vn(vL.yz*.8+uTime*.3),vn(vL.zx*.8-uTime*.26),vn(vL.xy*.8+uTime*.2))-.5)); vec3 r=reflect(-V,g); float cs=max(dot(g,V),0.); vec3 room=mix(dome(r)*vec3(1.6,1.3,1.2)+SUNC*pow(max(dot(r,uS),0.),260.)*3.,textureCube(tEnv,r).rgb,uSteel); vec3 st=room*mix(vec3(.80,.79,.785),vec3(1.),pow(1.-cs,5.))+flame(t*1.0)*(1.-uSteel); c=mix(c,st,smoothstep(.35,.95,uMelt)); }
+          vec3 g=normalize(vM+.10*(1.-uSteel)*(vec3(vn(vL.yz*.8+uTime*.3),vn(vL.zx*.8-uTime*.26),vn(vL.xy*.8+uTime*.2))-.5)); vec3 r=reflect(-V,g); float cs=max(dot(g,V),0.); vec3 room=mix(dome(r)*vec3(1.6,1.3,1.2)+SUNC*pow(max(dot(r,uS),0.),260.)*3.,dome(r)*vec3(1.6,1.3,1.2),uSteel); vec3 st=room*mix(vec3(.80,.79,.785),vec3(1.),pow(1.-cs,5.))+flame(t*1.0)*(1.-uSteel); c=mix(c,st,smoothstep(.35,.95,uMelt)); }
         gl_FragColor=vec4(airy(max(c,0.),dist),1.); }`,
     });
     const by = rng(7);
@@ -440,7 +437,6 @@ export class Meteor implements Chapter {
     const tau = since > 0 ? 0.62 * (1 - Math.exp(-since / 0.010)) + since * 3.4 : 0;
     this.a.set(pointer.x, pointer.y, 0.5).unproject(cam).sub(cam.position).normalize();
     const pc = ((p - 0.875) / 0.125) / 6;
-    const live = p > 0.874 && this.next;
     pieces.forEach((o, i) => {
       const great = i < 5;
       const g = great ? ss(MELT - 0.004 + i * 0.006, 0.842 + i * 0.005, p) : 0;
@@ -460,8 +456,7 @@ export class Meteor implements Chapter {
       o.pushed.addScaledVector(o.push, dt * 3);
       this.b.add(this.d.copy(o.pushed).multiplyScalar(broken * (1 - end)));
       if (great) {
-        const th = (this.theta[i] = live ? this.next!.sim.theta[i] : damp(this.theta[i], 0, 6, dt));
-        this.c.set(i - 2 + Math.sin(th) * 4, 5 - Math.cos(th) * 4, 0).multiplyScalar(K).add(HOME);
+        this.c.set(i - 2, 1, 0).multiplyScalar(K).add(HOME);
         this.b.lerp(this.c, g);
       }
       this.q.setFromAxisAngle(o.axis, o.spin * (tau * 0.9 + Math.max(0, p - MELT) * 14) + broken * Math.sin(time * 0.13 + i) * 0.16);
@@ -512,7 +507,7 @@ export class Meteor implements Chapter {
     cam.position.addScaledVector(this.d, -pointer.x * reach + breathing * 0.5);
     cam.position.y += pointer.y * reach * 0.7 + breathing;
     if (end > 0) {
-      cradleView(Math.max(0, pc), time, ctx, this.c, this.d);
+      lastView(Math.max(0, pc), time, ctx, this.c, this.d);
       cam.position.lerp(this.c.multiplyScalar(K).add(HOME), end);
       this.b.lerp(this.d.multiplyScalar(K).add(HOME), end);
     }
@@ -530,7 +525,6 @@ export class Meteor implements Chapter {
     cam.updateMatrixWorld();
     u.uAspect.value = aspect;
     u.uPx.value = 1 / h;
-    if (this.next) u.tEnv.value = this.next.cube.renderTarget.texture;
 
     // Lightning in the clouds, more often when everything falls through them. Holding calls it.
     const among = ss(0.735, 0.775, p) * ss(0.872, 0.85, p);

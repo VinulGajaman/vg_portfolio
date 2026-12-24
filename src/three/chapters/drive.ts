@@ -419,7 +419,8 @@ export class Drive implements Chapter {
       const ball = o.geometry.boundingSphere!;
       const away = ball.center.distanceTo(cam.position) - ball.radius;
       const { reach, from } = o.userData;
-      o.visible = from ? away >= from : away < reach;
+      // The first picture after a scene change is also the one behind the splash: there the graphics card gets all of them.
+      o.visible = first || (from ? away >= from : away < reach);
     }
   }
 

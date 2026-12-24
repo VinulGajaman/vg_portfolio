@@ -27,7 +27,7 @@ import { Fullscreen } from "../post";
 import { LENGTH } from "../script";
 import type { Chapter, Ctx } from "../types";
 import { clamp, damp, lerp, rng, ss } from "../util";
-import { cradleView, type Cradle } from "./cradle";
+import { lastView } from "../last-view";
 import { CORE, VOID } from "./giant";
 import type { Tale } from "./tale";
 
@@ -160,10 +160,6 @@ export class Paper implements Chapter {
   private q2 = new Quaternion();
   private q3 = new Quaternion();
   private m = new Matrix4();
-  /** The next scene, for the last picture. */
-  next: Cradle | null = null;
-  /** The next scene has no lens blur: this one gives it up before. */
-  sharp = false;
   private lie = new Matrix4();
   private sides = [new Vector3(), new Vector3(), new Vector3()] as const;
   private track: Track;
@@ -608,7 +604,7 @@ export class Paper implements Chapter {
       }
       d.addScaledVector(up, -0.13 * inRing - 0.115 * ss(6.2, 6.5, s) * ss(7.7, 7.4, s)).normalize();
       if (last > 0) {
-        cradleView(clamp((s - 12) / 6), time, ctx, g, c);
+        lastView(clamp((s - 12) / 6), time, ctx, g, c);
         g.applyAxisAngle(this.hole.set(0, 1, 0), FACE).add(HOME);
         c.applyAxisAngle(this.hole, FACE).add(HOME);
         a.lerp(g, last);
@@ -719,7 +715,7 @@ export class Paper implements Chapter {
     const p = this.p;
     const lookAt = s < OFF ? lerp(30, 4.2, on) : lerp(lerp(5, 9, off), 48, ss(SHOW - 0.3, SHOW, s));
     p.uFocus.value = s > 4.5 ? lerp(48, by(FOCUS, s), ss(4.5, 4.7, s)) : lookAt;
-    p.uWideOpen.value = lerp(0, s < OFF ? 0.02 : 0.026, ss(0.5, 0.9, s)) * (this.sharp ? ss(11.98, 11.55, s) : 1);
+    p.uWideOpen.value = lerp(0, s < OFF ? 0.02 : 0.026, ss(0.5, 0.9, s)) * ss(11.98, 11.55, s);
     p.uAspect.value = aspect;
     a.copy(cam.position).addScaledVector(SUN, 1000).project(cam);
     const facing = b.set(0, 0, -1).applyQuaternion(cam.quaternion).dot(SUN);
@@ -793,9 +789,7 @@ export class Paper implements Chapter {
     if (s > 11.35) {
       const [come, close] = [ss(11.4, 12.0, s), ss(11.7, 12.2, s)];
       this.lamps.places.forEach((p, i) => {
-        // The spheres of the next scene swing already: each lantern hangs where its sphere is.
-        const th = s > 11.98 && this.next ? this.next.sim.theta[i] : 0;
-        d.set((i - 2) * lerp(2.2, 1, close) + Math.sin(th) * 4, 5 - Math.cos(th) * 4 + Math.sin(time * 0.8 + i * 1.9) * 0.16 * (1 - close), 0).applyAxisAngle(c.set(0, 1, 0), FACE).add(HOME);
+        d.set((i - 2) * lerp(2.2, 1, close), 1 + Math.sin(time * 0.8 + i * 1.9) * 0.16 * (1 - close), 0).applyAxisAngle(c.set(0, 1, 0), FACE).add(HOME);
         // The one in the middle has come all the way with the visitor.
         if (i === 2) g.copy(b);
         else g.set((i - 2) * 13, 74 + ((i * 7) % 5) * 3, -1040 - ((i * 5) % 7) * 4);

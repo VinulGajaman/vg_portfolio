@@ -18,7 +18,7 @@ import type { Ocean } from "../ocean";
 import { LENGTH } from "../script";
 import type { Chapter, Ctx } from "../types";
 import { clamp, damp, lerp, rng, ss } from "../util";
-import { cradleView, type Cradle } from "./cradle";
+import { lastView } from "../last-view";
 import type { Piece } from "./meteor";
 
 const SUN = new Vector3(-0.38, 0.21, -0.9).normalize();
@@ -158,7 +158,7 @@ vec3 space(vec3 d){ float k=max(dot(d,uS),0.);
 
 /** The sea under the storm: the same waves as in the sections before, larger, and with what falls into it. */
 const SEA_F = /* glsl */ `
-uniform sampler2D tW; uniform float uSea,uPx,uOrbHot,uStill,uFlash; uniform vec3 uEye,uBolt; uniform vec4 uHit[5],uDeep[5],uOrb[5],uRip[6]; uniform samplerCube tEnv;
+uniform sampler2D tW; uniform float uSea,uPx,uOrbHot,uStill,uFlash; uniform vec3 uEye,uBolt; uniform vec4 uHit[5],uDeep[5],uOrb[5],uRip[6];
 float lodW(float t,float h,float T){ return clamp(log2(uPx*max(t,t*t/h*.35)*512./T),0.,8.); }
 vec3 under(vec3 r){ vec3 c=dome(r)*vec3(.95,.85,.8); vec2 q=r.xz/(r.y+.16); float n=fbm(q*.8+uTime*.01), m=fbm(q*2.3+n*2.); float cl=smoothstep(.02,.20,r.y); float k=max(dot(r,uS),0.); return mix(c,vec3(.030,.0095,.0048)+vec3(.24,.066,.016)*pow(n*.6+m*.55,2.4)*(1.+3.*pow(k,3.)),cl*.88); }
 vec3 water(vec3 d,out float t){ float hy=max(uEye.y-uSea,.4); t=hy/-d.y; vec2 p=uEye.xz+d.xz*t; vec2 q=p+vec2(0.,uTime*1.5);
@@ -169,7 +169,7 @@ vec3 water(vec3 d,out float t){ float hy=max(uEye.y-uSea,.4); t=hy/-d.y; vec2 p=
   vec3 r=reflect(d,n); r.y=abs(r.y)+sg*.5; r=normalize(r); vec3 P=vec3(p.x,uSea,p.y); vec3 m=under(r);
   // Spray and spheres, as the water shows them.
   for(int i=0;i<5;i++){ float a=uHit[i].w; if(a>0.&&a<1.6){ vec2 e=uHit[i].xz-p; float ll=max(dot(r.xz,r.xz),1e-4), tc=max(dot(e,r.xz)/ll,0.); float y=r.y*tc; vec2 z=e-r.xz*tc; float R=4.+12.*(1.-exp(-a*2.7)), H=25.*max(4.*(a/1.1)*(1.-a/1.1),0.)+4.; float g=exp(-dot(z,z)/(R*R))*smoothstep(H,H*.3,y)*smoothstep(1.6,.8,a); m=mix(m,vec3(.62,.235,.082)+vec3(1.,.20,.025)*exp(-a*3.)*1.2,g*.8); } }
-  for(int i=0;i<5;i++){ if(uOrb[i].w<.05) continue; vec3 o=P-uOrb[i].xyz; float b=dot(o,r), c=dot(o,o)-uOrb[i].w*uOrb[i].w, h=b*b-c; if(h>0.&&-b-sqrt(h)>0.){ vec3 z=normalize(o+r*(-b-sqrt(h))); vec3 rr=reflect(r,z); m=mix(textureCube(tEnv,rr).rgb*.8+dome(rr)*.2,vec3(1.,.22,.03)*2.6,uOrbHot); } else m+=vec3(1.,.20,.025)*uOrbHot*exp(-sqrt(max(-h,0.))*.32)*.5; }
+  for(int i=0;i<5;i++){ if(uOrb[i].w<.05) continue; vec3 o=P-uOrb[i].xyz; float b=dot(o,r), c=dot(o,o)-uOrb[i].w*uOrb[i].w, h=b*b-c; if(h>0.&&-b-sqrt(h)>0.){ vec3 z=normalize(o+r*(-b-sqrt(h))); vec3 rr=reflect(r,z); m=mix(dome(rr)*vec3(1.6,1.3,1.2)*.8+dome(rr)*.2,vec3(1.,.22,.03)*2.6,uOrbHot); } else m+=vec3(1.,.20,.025)*uOrbHot*exp(-sqrt(max(-h,0.))*.32)*.5; }
   vec3 h=normalize(uS-d); vec2 z=h.xz/h.y+s; float G=exp(-dot(z,z)/(2.*v))/(6.2832*v);
   float crest=smoothstep(-.12,.30,w.a)*pow(max(dot(normalize(vec3(d.x,0.,d.z)),normalize(vec3(uS.x,0.,uS.z))),0.),4.);
   vec3 body=vec3(.0125,.0052,.0032)+vec3(.105,.026,.0055)*crest;
@@ -196,8 +196,6 @@ export class Flight implements Chapter {
   readonly fov = 42;
   /** One picture of every part, drawn behind the splash. */
   readonly shots = [1.2, 2.8, 4.6, 5.3, 6.5, 7.5, 8.9].map((s) => s / (LENGTH.expertise + 1));
-  /** The next scene, for the last picture. */
-  next: Cradle | null = null;
   private u;
   private plasma: Plasma;
   private pieces: { mesh: Mesh; c: Vector3; to: Vector3; axis: Vector3; speed: number; spin: number; drag: number; reach: number; push: Vector3; pushed: Vector3; melt: number }[] = [];
@@ -237,7 +235,6 @@ export class Flight implements Chapter {
   private held = false;
   private rand = rng(41);
   private key = new Array<number>(lane).fill(0);
-  private theta = new Float32Array(5);
   private a = new Vector3();
   private b = new Vector3();
   private c = new Vector3();
@@ -263,7 +260,7 @@ export class Flight implements Chapter {
       tCast: { value: depth }, uCastM: { value: new Matrix4().multiplyMatrices(this.sunlens.projectionMatrix, this.sunlens.matrixWorldInverse) }, tG: { value: ctx.textures.rock_g },
       uDrift: { value: this.drift }, uFlow: { value: 0 }, uBend: { value: this.bend }, uDeck: { value: -60 }, uCloud: { value: 1 },
       uB: { value: Array.from({ length: BODIES }, () => new Vector4()) }, uHot: { value: new Float32Array(BODIES) }, uFire: { value: 1 }, uShaft: { value: 0 }, uCore: { value: 0 }, uSwirl: { value: 0 },
-      uBolt: { value: new Vector3(0, -80, -60) }, uFlash: { value: 0 }, uHeat: { value: 1 }, uSteel: { value: 0 }, tEnv: { value: null as unknown },
+      uBolt: { value: new Vector3(0, -80, -60) }, uFlash: { value: 0 }, uHeat: { value: 1 }, uSteel: { value: 0 },
       uShell: { value: 0 }, uIn: { value: 0 }, uMelt: { value: 0 }, uC: { value: new Vector3() }, uGlow: { value: 0 }, uHand: { value: new Vector3() }, uAspect: { value: 1 }, uStreak: { value: 1 }, uPx: { value: 0.001 }, uBroken: { value: 0 },
       uWake: { value: 0 }, uSpace: { value: 1 }, uSea: { value: -1e4 }, uMist: { value: 0 }, uWide: { value: 22 }, uUnder: { value: 0 }, uRaw: { value: 0 }, uMotes: { value: 0 }, uVeil: { value: new Vector4() }, uStill: { value: 0 },
       uHit: { value: Array.from({ length: 5 }, () => new Vector4()) }, uDeep: { value: Array.from({ length: 5 }, () => new Vector4()) }, uOrb: { value: Array.from({ length: 5 }, () => new Vector4()) }, uOrbHot: { value: 1 }, uRip: { value: Array.from({ length: 6 }, () => new Vector4(0, 0, 9, 0)) }, tW: ocean.u.tW,
@@ -300,7 +297,7 @@ export class Flight implements Chapter {
     const rock = new ShaderMaterial({
       uniforms: u,
       vertexShader: `${place} varying vec3 vP,vL,vN,vM; varying vec4 vK; void main(){ vec3 l,n; vec3 p=place(l,n); vL=l; vN=n; vK=aK; mat3 R=mat3(modelMatrix); vM=R*n; vec4 w=modelMatrix*vec4(p,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `varying vec3 vP,vL,vN,vM; varying vec4 vK; uniform vec3 uEye; uniform float uMelt,uSteel,uGlow,uWake,uSpace,uSea,uPulse; uniform vec4 uLamp; uniform samplerCube tEnv; uniform mat4 modelMatrix; ${NOISE}${SKYDOME}${FLAME}${AIRY}${STONE}${lamp}${HOLE.replace(NOISE, "").replace("uniform vec3 uS;", "")}
+      fragmentShader: `varying vec3 vP,vL,vN,vM; varying vec4 vK; uniform vec3 uEye; uniform float uMelt,uSteel,uGlow,uWake,uSpace,uSea,uPulse; uniform vec4 uLamp; uniform mat4 modelMatrix; ${NOISE}${SKYDOME}${FLAME}${AIRY}${STONE}${lamp}${HOLE.replace(NOISE, "").replace("uniform vec3 uS;", "")}
       void main(){ hole(vP); if(vP.y<uSea+.14*sin(vP.x*1.3+uTime)+.10*sin(vP.z*1.9-uTime*1.3)) discard;
         vec3 V=uEye-vP; float dist=length(V); V/=dist; mat3 R=mat3(modelMatrix); vec3 n0=normalize(vN);
         float cr=vK.y*2.55, deep=vK.z*12.75, cave=smoothstep(.2,.45,vK.w)*smoothstep(.85,.6,vK.w), torn=smoothstep(.75,.95,vK.w);
@@ -339,7 +336,7 @@ export class Flight implements Chapter {
         c+=vec3(1.,.2,.026)*uFire*open*fr*.9*occ*smoothstep(.0,.9,F.z*.5+.3);
         c+=flame(t)*(1.-.45*cav*(1.-uMelt))*.72;
         if(uMelt>.01){ // A drop: skin of liquid metal, then steel.
-          vec3 g=normalize(vM+.10*(1.-uSteel)*(vec3(vn(vL.yz*.8+uTime*.3),vn(vL.zx*.8-uTime*.26),vn(vL.xy*.8+uTime*.2))-.5)); vec3 r=reflect(-V,g); float cs=max(dot(g,V),0.); vec3 room=mix(dome(r)*vec3(1.6,1.3,1.2)+SUNC*pow(max(dot(r,uS),0.),260.)*3.,textureCube(tEnv,r).rgb,uSteel); vec3 st=room*mix(vec3(.80,.79,.785),vec3(1.),pow(1.-cs,5.))+flame(t*1.0)*(1.-uSteel); c=mix(c,st,smoothstep(.35,.95,uMelt)); }
+          vec3 g=normalize(vM+.10*(1.-uSteel)*(vec3(vn(vL.yz*.8+uTime*.3),vn(vL.zx*.8-uTime*.26),vn(vL.xy*.8+uTime*.2))-.5)); vec3 r=reflect(-V,g); float cs=max(dot(g,V),0.); vec3 room=mix(dome(r)*vec3(1.6,1.3,1.2)+SUNC*pow(max(dot(r,uS),0.),260.)*3.,dome(r)*vec3(1.6,1.3,1.2),uSteel); vec3 st=room*mix(vec3(.80,.79,.785),vec3(1.),pow(1.-cs,5.))+flame(t*1.0)*(1.-uSteel); c=mix(c,st,smoothstep(.35,.95,uMelt)); }
         gl_FragColor=vec4(airy(max(c,0.),dist),1.); }`,
     });
     const by = rng(7);
@@ -679,7 +676,6 @@ export class Flight implements Chapter {
     const tau = since > 0 ? 0.62 * (1 - Math.exp(-since / 0.010)) + since * 3.4 : 0;
     this.a.set(pointer.x, pointer.y, 0.5).unproject(cam).sub(cam.position).normalize();
     const pc = Math.max(0, s - END) / 6;
-    const live = s > END - 0.01 && this.next;
     // Asleep it turns, and follows the hand; when the air takes it, it stands as the way over it needs it.
     const free = 1 - ss(1.35, 2, s);
     this.euler.set(-pointer.y * 0.35 * free * pointer.active, (-1.5 + time * 0.0) * free + pointer.x * 0.5 * free * pointer.active + Math.sin(time * 0.14) * 0.12 * free, 0.3 * free);
@@ -713,8 +709,7 @@ export class Flight implements Chapter {
           this.b.y = lerp(this.b.y, SEA - 2, d * d);
         }
         if (wet) {
-          const th = (this.theta[i] = live ? this.next!.sim.theta[i] : damp(this.theta[i], 0, 6, dt));
-          this.c.set(i - 2 + Math.sin(th) * 4, 5 - Math.cos(th) * 4, 0).multiplyScalar(K).add(HOME);
+          this.c.set(i - 2, 1, 0).multiplyScalar(K).add(HOME);
           const home = ss(8.92, 9.34, s);
           const up = ss(9.24 + i * 0.05, 9.76 + i * 0.045, s);
           const sunk = SEA - 4.6 - 2.4 * ss(HIT[i], HIT[i] + 0.25, s) + 1.4 * home;
@@ -783,7 +778,7 @@ export class Flight implements Chapter {
     cam.position.addScaledVector(this.d, -pointer.x * reach + sway * 0.5);
     cam.position.addScaledVector(this.baseUp, (pointer.y * reach * 0.7 + sway) * (1 - low * 0.75));
     if (end > 0) {
-      cradleView(pc, time, ctx, this.c, this.d);
+      lastView(pc, time, ctx, this.c, this.d);
       cam.position.lerp(this.c.multiplyScalar(K).add(HOME), end);
       this.look.lerp(this.d.multiplyScalar(K).add(HOME), end);
     }
@@ -798,7 +793,6 @@ export class Flight implements Chapter {
     cam.updateMatrixWorld();
     u.uAspect.value = aspect;
     u.uPx.value = 1 / h;
-    if (this.next) u.tEnv.value = this.next.cube.renderTarget.texture;
 
     // The cave. The heart beats before it is seen, faster and faster, and stops.
     geode.show(cave);

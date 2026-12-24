@@ -5,7 +5,7 @@
 import {
   CustomBlending, OneFactor,
   BufferGeometry, Float32BufferAttribute, GLSL3, HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera,
-  RawShaderMaterial, Scene, Vector2, Vector3, WebGLRenderTarget, type IUniform, type Material, type WebGLRenderer,
+  RawShaderMaterial, Scene, Vector2, Vector3, WebGLRenderTarget, type IUniform, type Material, type WebGL3DRenderTarget, type WebGLRenderer,
 } from "three";
 
 export type Handover = "flood" | "drain" | "fade" | "lens" | "flip" | "cut";
@@ -63,11 +63,14 @@ void main(){ vec3 c=texture(t,vUv).rgb*4.; c+=texture(t,vUv+px).rgb+texture(t,vU
 const UP = `${HEAD} uniform sampler2D t; uniform vec2 px;
 void main(){ vec3 c=vec3(0.); c+=texture(t,vUv+vec2(-2.*px.x,0.)).rgb+texture(t,vUv+vec2(2.*px.x,0.)).rgb+texture(t,vUv+vec2(0.,2.*px.y)).rgb+texture(t,vUv-vec2(0.,2.*px.y)).rgb;
  c+=2.*(texture(t,vUv+px).rgb+texture(t,vUv-px).rgb+texture(t,vUv+vec2(px.x,-px.y)).rgb+texture(t,vUv+vec2(-px.x,px.y)).rgb); o=vec4(c/12.,1.); }`;
+/** The light of the whole picture, one for everything that is drawn. */
+export const GRADE = { uExposure: { value: 1 }, uLift: { value: 0 } };
 /** Scene light → what the screen shows; v: place on the screen, 0…1. */
-export const TONE = `uniform float uAspect,uExposure;
+export const TONE = `uniform float uAspect,uExposure,uLift;
 vec3 aces(vec3 v){ v*=.6; const mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777); const mat3 b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
  v=a*v; v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081); return clamp(b*v,0.,1.); }
-vec3 shown(vec3 c,vec2 v){ vec2 d=(v-.5)*vec2(min(uAspect,1.),1.); c*=1.-dot(d,d)*.7; c=aces(c*uExposure); return mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(1./2.4))-.055,step(.0031308,c)); }`;
+/* uLift opens the shadows: colour is kept, black stays black, what is lit already is left alone. */
+vec3 shown(vec3 c,vec2 v){ vec2 d=(v-.5)*vec2(min(uAspect,1.),1.); c*=1.-dot(d,d)*(.7-uLift); c*=max(1.,pow(.3/(max(c.r,max(c.g,c.b))+.012),uLift)); c=aces(c*uExposure); return mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(1./2.4))-.055,step(.0031308,c)); }`;
 const FINAL = `${HEAD} uniform sampler2D t,tBloom; uniform float uBloom; uniform vec3 uSize;
 ${TONE}
 /* Enlarged with a cubic curve (Catmull-Rom in five taps): edges and letters stay firm. */
@@ -104,6 +107,12 @@ export class Fullscreen {
     r.setRenderTarget(target);
     r.render(this.scene, this.cam);
   }
+  /** One layer of a block. */
+  sheet(r: WebGLRenderer, m: RawShaderMaterial, target: WebGL3DRenderTarget, layer: number) {
+    this.mesh.material = m;
+    r.setRenderTarget(target, layer);
+    r.render(this.scene, this.cam);
+  }
 }
 
 const LEVELS = 5;
@@ -116,7 +125,6 @@ export class Post {
   readonly fs = new Fullscreen();
   readonly lens = new Vector3(0, 0, 0.2);
   private mMix; private mDown; private mUp; private mFinal;
-  exposure = 1;
 
   constructor(samples: number) {
     const rt = (s = 0, depth = false) =>
@@ -134,7 +142,7 @@ export class Post {
     this.mUp.blending = CustomBlending;
     this.mUp.blendSrc = OneFactor;
     this.mUp.blendDst = OneFactor;
-    this.mFinal = mat(FINAL, { t: { value: null }, tBloom: { value: this.chain[0].texture }, uBloom: { value: 0.55 }, uAspect: { value: 1 }, uExposure: { value: 1 }, uSize: { value: new Vector3(1, 1, 0) } });
+    this.mFinal = mat(FINAL, { t: { value: null }, tBloom: { value: this.chain[0].texture }, uBloom: { value: 0.55 }, uAspect: { value: 1 }, ...GRADE, uSize: { value: new Vector3(1, 1, 0) } });
   }
 
   /** Has its shaders made beside everything else. */
@@ -183,7 +191,6 @@ export class Post {
       this.fs.draw(r, this.mUp, this.chain[i - 1]);
     }
     this.mFinal.uniforms.t.value = src;
-    this.mFinal.uniforms.uExposure.value = this.exposure;
     this.fs.draw(r, this.mFinal, null);
   }
 

@@ -1,11 +1,12 @@
 /** A vault for the work: the wheel turns, twelve bolts retract, the door swings, and every project is a gate of liquid metal. */
 import {
-  CanvasTexture, CircleGeometry, FogExp2, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Quaternion,
+  CanvasTexture, CircleGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Quaternion,
   Scene, TorusGeometry, Vector3, type IUniform, type Material, type Object3D,
 } from "three";
 import type { Chapter, Ctx } from "../types";
 import { Ripples } from "../ripples";
 import { displayFont, studio } from "../env";
+import { Air } from "../air";
 import { clamp, damp, lerp, ss } from "../util";
 
 const R = 2.35;
@@ -51,11 +52,13 @@ export class Vault implements Chapter {
   private lamp = new PointLight(0xffc79c, 85, 32, 1.6);
   private glow = new PointLight(0xff5a18, 0, 20, 1.5);
 
+  private air: Air;
+
   constructor(private ctx: Ctx, model: Object3D, materials: Record<string, Material>, titles: string[]) {
     const { scene } = this;
     const low = ctx.tier === "low";
-    scene.fog = new FogExp2(0x060505, 0.026);
-    scene.environment = studio(ctx.renderer, 0x1b1a1a, [
+    this.air = new Air(ctx, scene, 0.022);
+    scene.environment = studio(ctx.renderer, 0x3a190c, [
       { at: [6, 10, 16], size: [20, 10], color: 0x5b5450, power: 1.3 },
       { at: [-14, 6, -12], size: [18, 14], color: 0x3a4650, power: 1.2 },
       { at: [0, -16, 8], size: [24, 10], color: 0x5a2a14, power: 1 },
@@ -97,7 +100,10 @@ export class Vault implements Chapter {
     });
     this.lamp.position.set(2, 3.5, 7);
     this.glow.position.set(0, 0, -3);
-    scene.add(this.lamp, this.glow);
+    // Ember light from below on the face of the wall: the door never stands in the dark.
+    const fill = new PointLight(0xff7a38, 130, 60, 1.3);
+    fill.position.set(-9, -6, 16);
+    scene.add(this.lamp, this.glow, fill);
 
     this.ripples = new Ripples(low ? 128 : 192, R * 2, 1.5, 1.1);
     const geo = new CircleGeometry(R, low ? 64 : 96);
@@ -184,6 +190,8 @@ export class Vault implements Chapter {
     cam.position.set(lerp(pointer.x * 0.35, 3.2 + pointer.x * 0.6, outside), lerp(pointer.y * 0.25, 0.9 + pointer.y * 0.3, outside), z);
     cam.lookAt(lerp(pointer.x * 0.2, 0, outside), 0, z - lerp(6, z + 0.001, outside));
     cam.rotateZ(Math.sin(time * 0.3) * 0.008 * (1 - outside));
+
+    this.air.update(cam, dt, time);
 
     // Gates open around the camera, close again behind it.
     let live = -1;

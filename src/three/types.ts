@@ -30,6 +30,8 @@ export interface Chapter {
   readonly fov: number;
   /** p: 0 when the section's top enters the viewport, 1 when its bottom leaves it. */
   update(p: number, dt: number, time: number): void;
+  /** Places (p) that are drawn once behind the splash, when two are not enough to have seen everything. */
+  readonly shots?: readonly number[];
   /** Extra passes (mirrors, simulations) before the main draw. */
   prerender?(): void;
   /** "lens": screen circle, centre in NDC (x, y) and radius in NDC height (z). */
@@ -44,6 +46,8 @@ export interface Chapter {
   readonly overlay?: Scene;
   /** Full-screen shaders of its extra passes, so that the driver can make them beforehand. */
   readonly passes?: Material[];
+  /** Scenes that it draws by itself in its extra passes. */
+  readonly also?: Scene[];
   /** A chapter made of several scenes, of which `scene` and `camera` are the one that is on. */
   readonly parts?: Chapter[];
 }

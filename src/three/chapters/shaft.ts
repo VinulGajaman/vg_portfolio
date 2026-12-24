@@ -1,11 +1,12 @@
 /** The flooded shaft: one gimballed ring per period, rising with the bubbles from 2020 to now. */
 import {
-  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, FogExp2, Group, Mesh, MeshBasicMaterial, PerspectiveCamera,
+  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera,
   PlaneGeometry, PointLight, Points, Scene, ShaderMaterial, type Material, type Object3D,
 } from "three";
 import type { Chapter, Ctx } from "../types";
 import { displayFont, studio } from "../env";
 import { NOISE } from "../glsl";
+import { Air } from "../air";
 import { damp, lerp, rng, ss } from "../util";
 
 const GAP = 13;
@@ -31,12 +32,14 @@ export class Shaft implements Chapter {
   private rings: { outer: Group; inner: Group; vx: number; vz: number; light: PointLight; label: Mesh<PlaneGeometry, MeshBasicMaterial> }[] = [];
   private y = 0;
 
+  private air: Air;
+
   constructor(private ctx: Ctx, model: Object3D, materials: Record<string, Material>, years: string[]) {
     const { scene } = this;
     const low = ctx.tier === "low";
     this.u.uTop.value = years.length * GAP + 4;
-    scene.fog = new FogExp2(0x04090c, 0.036);
-    scene.environment = studio(ctx.renderer, 0x10181c, [
+    this.air = new Air(ctx, scene, 0.03, false);
+    scene.environment = studio(ctx.renderer, 0x2c140a, [
       { at: [0, 20, 0], size: [16, 16], color: 0xffc49a, power: 6 },
       { at: [-16, 0, 6], size: [2, 18], color: 0x86b6d0, power: 6 },
       { at: [15, -3, 8], size: [2, 14], color: 0xff6420, power: 9 },
@@ -51,12 +54,12 @@ export class Shaft implements Chapter {
         float cau(vec2 p){ return pow(1.-abs(vn(p+uTime*.2)*2.-1.),6.)+pow(1.-abs(vn(p*1.7-uTime*.24)*2.-1.),6.); }
         void main(){ float a=atan(w.z,w.x)*13.; vec2 p=vec2(a,w.y); float n=fbm(p*.5), f=fbm(p*2.6);
           float ring=smoothstep(.06,.0,abs(fract(w.y/3.25)-.5)*3.25-.02); float seam=smoothstep(.05,0.,abs(fract(a/6.8)-.5)*6.8-.015);
-          vec3 c=vec3(.030,.036,.038)*(.45+.8*n)*(.7+.6*f); c*=1.-.75*max(ring,seam*.7);
-          float depth=clamp((uTop-w.y)/46.,0.,1.); vec3 lit=mix(vec3(1.7,1.05,.72),vec3(.12,.22,.27),smoothstep(0.,.75,depth));
-          c*=lit*2.2; c+=vec3(1.,.55,.3)*cau(p*.55)*.05*exp(-depth*3.4);
+          vec3 c=vec3(.050,.042,.036)*(.45+.8*n)*(.7+.6*f); c*=1.-.75*max(ring,seam*.7);
+          float depth=clamp((uTop-w.y)/46.,0.,1.); vec3 lit=mix(vec3(1.7,1.05,.72),vec3(.62,.30,.16),smoothstep(0.,.75,depth));
+          c*=lit*3.4; c+=vec3(1.,.55,.3)*cau(p*.55)*.05*exp(-depth*3.4);
           // service lamps
           vec2 g=vec2(fract(a/13.6)-.5,fract(w.y/6.5)-.5)*vec2(13.6,6.5); float lamp=exp(-max(abs(g.x)-.7,0.)*9.-abs(g.y)*13.); c+=vec3(1.,.32,.06)*lamp*1.5+vec3(1.,.3,.06)*exp(-length(g*vec2(.6,1.))*1.5)*.10;
-          float d=length(cameraPosition-w); c=mix(vec3(.0025,.0065,.0085),c,exp(-d*.038)); gl_FragColor=vec4(c,1.); }`,
+          float d=length(cameraPosition-w); float up=smoothstep(-9.,16.,w.y-cameraPosition.y); c=mix(vec3(.115,.0175,.002)*(.55+2.1*up*up)*(.75+.5*n),c,exp(-d*.045)); gl_FragColor=vec4(c,1.); }`,
       }),
     );
     wall.position.y = 38;
@@ -66,7 +69,7 @@ export class Shaft implements Chapter {
       new PlaneGeometry(40, 40).rotateX(Math.PI / 2),
       new ShaderMaterial({
         uniforms: this.u, vertexShader: "varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }",
-        fragmentShader: `varying vec3 w; uniform float uTime; ${NOISE} void main(){ float d=length(w-cameraPosition); float n=fbm(w.xz*.5+uTime*.14); float s=pow(1.-abs(vn(w.xz*.9+n*2.+uTime*.3)*2.-1.),4.); vec3 c=vec3(1.1,.58,.32)*(.14+n*.45+s*.42); gl_FragColor=vec4(mix(vec3(.004,.010,.012),c,exp(-d*.034)),1.); }`,
+        fragmentShader: `varying vec3 w; uniform float uTime; ${NOISE} void main(){ float d=length(w-cameraPosition); float n=fbm(w.xz*.5+uTime*.14); float s=pow(1.-abs(vn(w.xz*.9+n*2.+uTime*.3)*2.-1.),4.); vec3 c=vec3(1.1,.58,.32)*(.14+n*.45+s*.42); gl_FragColor=vec4(mix(vec3(.30,.06,.010),c,exp(-d*.034)),1.); }`,
       }),
     );
     top.position.y = this.u.uTop.value;
@@ -140,6 +143,7 @@ export class Shaft implements Chapter {
     const d = 8.6 + portrait * 4;
     cam.position.set(Math.sin(a) * d, y - 1.9 + pointer.y * 0.35 + Math.sin(time * 0.5) * 0.12, Math.cos(a) * d);
     cam.lookAt(0, y + 0.3 + ss(0.82, 1, p) * 7, 0);
+    this.air.update(cam, dt, time);
     this.rings.forEach((r, j) => {
       const near = ss(9, 1, Math.abs(j * GAP - y));
       // Gimbal: damped oscillator, nudged by the pointer and by the camera passing.

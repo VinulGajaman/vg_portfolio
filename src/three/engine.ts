@@ -3,10 +3,10 @@
  * Only the current chapter is simulated and drawn, plus its neighbour during a handover.
  */
 import { NoToneMapping, PerspectiveCamera, SRGBColorSpace, Vector2, WebGLRenderer, type Object3D } from "three";
-import { Fullscreen, Post, type Handover } from "./post";
+import { Fullscreen, GRADE, Post, type Handover } from "./post";
 import type { Chapter, Ctx, JourneyEvent, Pointer } from "./types";
 import { toStory } from "./script";
-import { clamp, damp } from "./util";
+import { clamp, damp, ss } from "./util";
 
 export type Slot = { id: string; chapter: Chapter; into: Handover; shift: number; top: number; height: number };
 
@@ -192,6 +192,10 @@ export class Engine {
     this.lastSeen = seen;
     if ((b?.into === "lens" || b?.into === "flip") && a) a.chapter.lens?.(this.post.lens);
     this.renderer.setClearColor(0, 0);
+    // The water of the opening stays as it is; then the eye opens. The last sea is bright by itself.
+    const open = this.slots[this.slots.length - 1] === (b ?? a) ? 1 - (b ? mix : 1) : ss(0, 0.8, (scrollY - this.slots[0].top) / vh);
+    GRADE.uExposure.value = 1 + 0.32 * open;
+    GRADE.uLift.value = 0.2 * open;
     this.post.output(this.renderer, this.time, cut ? 1 : mix, b?.into ?? "fade", intro);
     const only = seen.size === 1 ? (a ?? b)!.chapter : null;
     if (only?.overlay?.visible) {
@@ -256,7 +260,7 @@ export class Engine {
           if (o.frustumCulled) culled.push(o);
           o.frustumCulled = false;
         });
-      for (const p of [0.3, 0.7]) {
+      for (const p of s.chapter.shots ?? [0.3, 0.7]) {
         s.chapter.enter?.(p);
         s.chapter.update(p, 1 / 60, 0);
         const { scene, camera } = s.chapter;
@@ -285,7 +289,10 @@ export class Engine {
     const main = r.compileAsync(c.scene, c.camera);
     const extra = c.passes && Fullscreen.ready(r, c.passes);
     r.setRenderTarget(null);
-    await Promise.all([main, extra, c.overlay && r.compileAsync(c.overlay, c.camera)]);
+    r.setRenderTarget(this.post.a);
+    const more = (c.also ?? []).map((s) => r.compileAsync(s, c.camera));
+    r.setRenderTarget(null);
+    await Promise.all([main, extra, ...more, c.overlay && r.compileAsync(c.overlay, c.camera)]);
   }
 
   /** Until the graphics card has done all it was given, and the page has drawn a frame. */

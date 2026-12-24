@@ -5,9 +5,17 @@ export const YEARS = ["2020", "2024", "2025", "NOW"];
  * The chapters are written for these lengths in screens; every p in the code refers to them.
  * The first and last screen of each are the handovers.
  */
-export const SCREENS = { about: 5, stack: 7, expertise: 7, process: 5, work: 7, experience: 5 } as const;
+export const SCREENS = { about: 5, stack: 7, expertise: 7, process: 5, work: 7, experience: 5 };
 /** What the visitor really scrolls. Handovers keep their full screen; only the middle gets shorter. */
 export const LENGTH: Record<keyof typeof SCREENS, number> = { about: 3.8, stack: 14, expertise: 5, process: 3.7, work: 5, experience: 3.7 };
+
+/** The long film of the Expertise is told in as many screens as it is scrolled. */
+export const FLIGHT = 10;
+/** The film of paper. */
+export const PAPER = 12;
+export const lengthen = (screens: number) => {
+  SCREENS.expertise = LENGTH.expertise = screens;
+};
 
 /** The Tech Stack is told by the black drop first, then by the stone giant: screens that belong to the drop, with the first one. */
 export const DROP_PART = 9.4;

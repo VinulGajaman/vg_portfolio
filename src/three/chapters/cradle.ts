@@ -1,16 +1,27 @@
 /** Inside the chip: a cradle of five 4-tonne steel spheres. Step N of the process releases N of them. */
 import {
-  CubeCamera, CylinderGeometry, FogExp2, HalfFloatType, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry,
+  CubeCamera, CylinderGeometry, HalfFloatType, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry,
   Quaternion, Scene, ShaderMaterial, SpotLight, Vector2, Vector3, WebGLCubeRenderTarget, LinearMipmapLinearFilter, type Material, type Object3D, type WebGLRenderer,
 } from "three";
 import type { Chapter, Ctx } from "../types";
 import { CradleSim } from "../physics/cradle";
 import { PlanarMirror } from "../mirror";
 import { studio } from "../env";
+import { Air } from "../air";
 import { clamp, damp, lerp, ss } from "../util";
 
 const PIVOT = 5;
 const FLOOR = -0.4;
+
+/** Where the lens stands before the cradle, and what it looks at. The scene before ends on the same picture. */
+export function cradleView(p: number, time: number, { pointer, portrait }: Ctx, at: Vector3, to: Vector3) {
+  const o = clamp((p - 0.05) / 0.8);
+  const a = lerp(-0.75, 0.62, o) + Math.sin(time * 0.11) * 0.04 + pointer.x * 0.07;
+  const d = lerp(18, 14.6, ss(0, 0.35, o)) + portrait * 7;
+  at.set(Math.sin(a) * d, lerp(6.5, 1.1, ss(0, 0.45, o)) + ss(0.5, 0.85, o) * 1.4 + pointer.y * 0.2, Math.cos(a) * d);
+  to.set(0, 2.2, 0);
+  return d;
+}
 
 export class Cradle implements Chapter {
   readonly scene = new Scene();
@@ -22,7 +33,7 @@ export class Cradle implements Chapter {
   private ballMat: ShaderMaterial;
   private mirror: PlanarMirror;
   private floor: Mesh<PlaneGeometry, ShaderMaterial>;
-  private cube: CubeCamera;
+  readonly cube: CubeCamera;
   private baked = false;
   private spot = new SpotLight(0xffe2cc, 240, 40, 0.62, 0.7, 1.6);
   private flash = 0;
@@ -37,12 +48,14 @@ export class Cradle implements Chapter {
   private s = new Vector3(1, 1, 1);
   private y = new Vector3(0, 1, 0);
 
+  private air: Air;
+
   constructor(private ctx: Ctx, model: Object3D, materials: Record<string, Material>) {
     const { scene } = this;
     const low = ctx.tier === "low";
-    scene.fog = new FogExp2(0x050505, 0.028);
-    scene.environment = studio(ctx.renderer, 0x121214, [
-      { at: [-6, 9, -16], size: [26, 12], color: 0x2b3036, power: 1.4 },
+    this.air = new Air(ctx, scene, 0.02);
+    scene.environment = studio(ctx.renderer, 0x2a1108, [
+      { at: [-6, 9, -16], size: [26, 12], color: 0x6a2a10, power: 1.6 },
       { at: [0, 18, 2], size: [18, 4], color: 0xfff0e4, power: 5 },
       { at: [-16, 5, 8], size: [2.2, 14], color: 0xcfe0f0, power: 8 },
       { at: [16, 4, 5], size: [1.6, 16], color: 0xff6420, power: 13 },
@@ -87,18 +100,23 @@ export class Cradle implements Chapter {
     this.balls.frustumCulled = this.rods.frustumCulled = false;
     scene.add(this.balls, this.rods);
     this.mirror = new PlanarMirror(FLOOR, low ? 0.35 : 0.5);
+    // Smaller copies of the picture, so that the soft reflection has no gaps between its samples.
+    this.mirror.target.texture.generateMipmaps = true;
+    this.mirror.target.texture.minFilter = LinearMipmapLinearFilter;
     this.floor = new Mesh(
       new PlaneGeometry(120, 120).rotateX(-Math.PI / 2),
       new ShaderMaterial({
+        transparent: true, depthWrite: false,
         uniforms: { t: { value: this.mirror.target.texture }, uMat: { value: this.mirror.matrix }, uFlash: { value: 0 }, uX: { value: new Float32Array(5) } },
         vertexShader: "varying vec4 m; varying vec3 w; uniform mat4 uMat; void main(){ vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; m=uMat*p; gl_Position=projectionMatrix*viewMatrix*p; }",
         fragmentShader: `varying vec4 m; varying vec3 w; uniform sampler2D t; uniform float uFlash; uniform float uX[5];
         void main(){ vec2 u=m.xy/m.w; float d=length(cameraPosition-w); vec3 V=(cameraPosition-w)/d; float f=.05+.95*pow(1.-V.y,5.);
-          float b=.0018+.004*smoothstep(0.,6.,d-6.); vec3 r=vec3(0.); for(int i=-2;i<=2;i++) for(int j=-2;j<=2;j++) r+=texture2D(t,u+vec2(float(i),float(j))*b).rgb; r/=25.;
+          float b=.0018+.004*smoothstep(0.,6.,d-6.); ivec2 ts=textureSize(t,0); float lod=log2(max(1.,b*float(max(ts.x,ts.y))*1.4)); vec3 r=vec3(0.); for(int i=-2;i<=2;i++) for(int j=-2;j<=2;j++) r+=textureLod(t,u+vec2(float(i),float(j))*b,lod).rgb; r/=25.;
           float q=length(w.xz*vec2(.75,1.)); vec3 base=vec3(.020,.018,.017)*exp(-q*.16);
           float sh=1.; for(int i=0;i<5;i++) sh*=1.-.6*exp(-dot(w.xz-vec2(uX[i],0.),w.xz-vec2(uX[i],0.))*1.6);
           vec3 c=base*sh+r*(f*.75+.10)+vec3(1.,.28,.04)*uFlash*exp(-q*.5)*.12;
-          gl_FragColor=vec4(mix(vec3(.0016,.0016,.0018),c,exp(-max(0.,d-8.)*.055)),1.); }`,
+          // The floor has no end: far away it thins out into the air itself, so there is no line at the horizon.
+          gl_FragColor=vec4(c,exp(-max(0.,d-8.)*.07)*(1.-smoothstep(22.,50.,d))); }`,
       }),
     );
     this.floor.position.y = FLOOR;
@@ -115,7 +133,7 @@ export class Cradle implements Chapter {
   update(p: number, dt: number, time: number) {
     const cam = this.camera;
     const { sim } = this;
-    const { pointer, portrait, renderer } = this.ctx;
+    const { pointer, renderer } = this.ctx;
     // Four steps between .17 and .8, then the spheres come to rest for the way in.
     const k = p < 0.15 ? 0 : p > 0.8 ? 5 : Math.floor((p - 0.15) / 0.1625);
     if (k !== this.stepNo) {
@@ -168,12 +186,7 @@ export class Cradle implements Chapter {
     this.floor.material.uniforms.uFlash.value = this.flash;
 
     // Camera: a slow orbit that ends nose to nose with the middle sphere, and goes in.
-    const o = clamp((p - 0.05) / 0.8);
-    const a = lerp(-0.75, 0.62, o) + Math.sin(time * 0.11) * 0.04 + pointer.x * 0.07;
-    const d = lerp(18, 14.6, ss(0, 0.35, o)) + portrait * 7;
-    const h = lerp(6.5, 1.1, ss(0, 0.45, o)) + ss(0.5, 0.85, o) * 1.4 + pointer.y * 0.2;
-    cam.position.set(Math.sin(a) * d, h, Math.cos(a) * d);
-    this.a.set(0, 2.2, 0);
+    const d = cradleView(p, time, this.ctx, cam.position, this.a);
     const go = ss(0.8, 0.985, p);
     if (go > 0) {
       const g = go * go;
@@ -184,13 +197,14 @@ export class Cradle implements Chapter {
     cam.lookAt(this.a);
 
     this.ballMat.uniforms.uFlash.value = this.flash;
+    this.air.update(cam, dt, time);
     if (!this.baked) this.bake(renderer);
   }
 
   /** The room as the spheres see it: panels and frame. Nothing in it moves, so once is enough. */
   private bake(renderer: WebGLRenderer) {
     this.baked = true;
-    const hide = [this.balls, this.rods, this.floor];
+    const hide = [this.balls, this.rods, this.floor, ...this.air.things];
     hide.forEach((o) => (o.visible = false));
     this.scene.background = this.scene.environment;
     renderer.autoClear = true;

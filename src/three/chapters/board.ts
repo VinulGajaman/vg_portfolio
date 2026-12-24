@@ -1,10 +1,11 @@
 /** Circuit city: a routed board seen from above, then from street level along the signal highway. */
 import {
-  BoxGeometry, CatmullRomCurve3, DirectionalLight, FogExp2, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  BoxGeometry, CatmullRomCurve3, DirectionalLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Scene, Vector3, type Material, type Object3D,
 } from "three";
 import type { Chapter, Ctx } from "../types";
 import { studio } from "../env";
+import { Air } from "../air";
 import { clamp, lerp, ss } from "../util";
 import layout from "../pcb.json";
 
@@ -28,13 +29,16 @@ export class Board implements Chapter {
   private qb = new Quaternion();
   private m = new Matrix4();
   private phase = 0;
+  private floor = 1.02;
+
+  private air: Air;
 
   constructor(private ctx: Ctx, model: Object3D, materials: Record<string, Material>) {
     const { scene } = this;
     const { W, H } = layout;
     const comps = layout.comps as unknown as Part[];
-    scene.fog = new FogExp2(0x040607, 0.016);
-    scene.environment = studio(ctx.renderer, 0x14181b, [
+    this.air = new Air(ctx, scene, 0.02);
+    scene.environment = studio(ctx.renderer, 0x2a140b, [
       { at: [0, 22, -4], size: [30, 7], color: 0xffd9c0, power: 4 },
       { at: [-18, 8, 6], size: [4, 16], color: 0x8fb4cc, power: 4 },
       { at: [14, 6, -16], size: [18, 3], color: 0xff6a24, power: 7 },
@@ -109,6 +113,8 @@ export class Board implements Chapter {
       this.lids.push(l);
     }
     this.inner.position.set(u5[1], top + 0.5, -u5[2]);
+    // The dive ends just above the opening: closer, and the near plane cuts through it to the lit chip below.
+    this.floor = Math.max(1.02, top + 0.02 + this.camera.near * 1.8);
 
     this.curve = new CatmullRomCurve3(layout.hw.map(([x, y]) => new Vector3(x, 0, -y)), false, "centripetal");
     this.curve.arcLengthDivisions = 400;
@@ -172,7 +178,7 @@ export class Board implements Chapter {
       this.qa.copy(cam.quaternion);
       const over = ss(0, 0.65, dive);
       this.c.copy(cam.position);
-      cam.position.set(u.x, lerp(7, 1.02, ss(0.35, 1, dive)), u.z + 0.4);
+      cam.position.set(u.x, lerp(7, this.floor, ss(0.35, 1, dive)), u.z + 0.4);
       cam.lookAt(u.x, 0, u.z - 0.01);
       this.qb.copy(cam.quaternion);
       cam.position.lerpVectors(this.c, cam.position, over);
@@ -185,5 +191,8 @@ export class Board implements Chapter {
     }
     this.light.position.set(chip.x, 2.4, chip.z);
     this.light.intensity = 26 * drop;
+    // The glow stands behind the chip, a little to the right of the copy.
+    this.air.to.set(0.22, 0, -1).applyQuaternion(cam.quaternion).setY(0.1);
+    this.air.update(cam, dt, time, drop);
   }
 }

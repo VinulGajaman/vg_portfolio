@@ -10,6 +10,7 @@ import { BALL, type Liquid, LIQUID, MANY, NAMES, thick, VIEW } from "../liquid";
 import { air, NOISE, type Ocean, SEA, SKY } from "../ocean";
 import { inscribe, type SkillSet } from "../slabs";
 import type { Chapter, Ctx } from "../types";
+import { GRADE } from "../post";
 import { clamp, damp, flipAngle, lerp, ss } from "../util";
 
 const RAD = Math.PI / 180;
@@ -109,7 +110,7 @@ export class BlackDrop implements Chapter {
     sheet.instanceCount = MANY;
     const names = new Mesh(sheet, new ShaderMaterial({
       transparent: true, depthTest: false, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
-      uniforms: { ...this.u, uView: { value: new Vector2(1, 1) }, uAspect: { value: 1 }, uExposure: { value: 1 } }, vertexShader: NAMES.vertex, fragmentShader: NAMES.fragment,
+      uniforms: { ...this.u, uView: { value: new Vector2(1, 1) }, uAspect: { value: 1 }, ...GRADE }, vertexShader: NAMES.vertex, fragmentShader: NAMES.fragment,
     }));
     names.frustumCulled = false;
     this.names = names;

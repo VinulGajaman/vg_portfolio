@@ -1209,6 +1209,160 @@ html.has-cursor [data-cursor="play"] * {
 .journey-beat--bare::before {
   display: none;
 }
+/* The silk is dark where the copy stands: no shade needed. */
+.silk #expertise .journey-beat::before {
+  display: none;
+}
+/* The meteor: quiet words, each time where the picture leaves room. No numbers, no list, no shade. */
+.meteor #expertise .journey-beat::before,
+.meteor #expertise .skill-n,
+.meteor #expertise .skill ul span {
+  display: none;
+}
+.meteor #expertise .journey-beat {
+  text-shadow: 0 0 24px rgb(14 4 1 / 0.9), 0 0 5px rgb(14 4 1 / 0.55);
+}
+.meteor #expertise .journey-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: clamp(34px, 9.4vw, 46px);
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  text-transform: none;
+}
+.meteor #expertise .skill-open .journey-title {
+  margin-top: 18px;
+}
+.meteor #expertise .skill p:not(.skill-n) {
+  max-width: 36ch;
+  margin-top: 18px;
+  color: var(--color-ink);
+}
+.meteor #expertise .skill ul {
+  display: block;
+  max-width: 44ch;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.meteor #expertise .skill li {
+  display: inline;
+  font-size: inherit;
+  line-height: inherit;
+  color: rgb(255 242 234 / 0.9);
+}
+.meteor #expertise .skill li:not(:last-child)::after {
+  content: ", ";
+}
+@media (min-width: 810px) and (min-aspect-ratio: 1/1) {
+  .meteor #expertise .journey-beat {
+    inset: auto auto 64px max(var(--gutter), calc((100vw - 1720px) / 2 + var(--gutter)));
+    width: min(38vw, 640px);
+    margin: 0;
+  }
+  .meteor #expertise .journey-beat > * {
+    max-width: none;
+  }
+  .meteor #expertise .journey-title {
+    font-size: clamp(44px, 4.7vw, 92px);
+  }
+  .meteor #expertise .skill-open .journey-title {
+    font-size: clamp(56px, 6.4vw, 124px);
+  }
+  .meteor #expertise .skill p:not(.skill-n) {
+    max-width: 38ch;
+    margin-top: 24px;
+    font-size: clamp(16px, 1.2vw, 21px);
+    line-height: 1.5;
+  }
+  .meteor #expertise .skill ul {
+    max-width: 50ch;
+    margin-top: 12px;
+    font-size: clamp(14px, 0.98vw, 17px);
+  }
+  /* Over the skin of the rock the sky is free above, on the way out the right side is. */
+  .meteor #expertise .skill--1 {
+    inset-block: 132px auto;
+  }
+}
+/* The last flight: the great words stand in the picture itself (three/flight/titles.ts); here is only the small print. */
+.flight #expertise {
+  --screens: 10 !important;
+}
+.paper #expertise {
+  --screens: 12 !important;
+}
+html:is(.flight, .paper) #expertise .journey-beat::before,
+html:is(.flight, .paper) #expertise .skill-n,
+html:is(.flight, .paper) #expertise .skill ul span {
+  display: none;
+}
+/* Still there for screen readers and search. */
+html:is(.flight, .paper) #expertise .journey-title {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+html:is(.flight, .paper) #expertise .journey-beat {
+  text-shadow: 0 0 22px rgb(14 4 1 / 0.85), 0 0 4px rgb(14 4 1 / 0.5);
+}
+html:is(.flight, .paper) #expertise .skill p:not(.skill-n) {
+  max-width: 34ch;
+  margin: 0;
+  color: var(--color-ink);
+}
+html:is(.flight, .paper) #expertise .skill ul {
+  display: block;
+  max-width: 44ch;
+  margin-top: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+html:is(.flight, .paper) #expertise .skill li {
+  display: inline;
+  font-size: inherit;
+  line-height: inherit;
+  color: rgb(255 242 234 / 0.88);
+}
+html:is(.flight, .paper) #expertise .skill li:not(:last-child)::after {
+  content: ", ";
+}
+/* Warm paper behind the words: full ink, and a soft edge of shade close to the letters. */
+html.paper #expertise .journey-beat {
+  text-shadow: 0 0 3px rgb(30 9 2 / 0.75), 0 0 10px rgb(30 9 2 / 0.6), 0 0 26px rgb(30 9 2 / 0.6);
+}
+html.paper #expertise .skill li {
+  color: var(--color-ink);
+}
+/* On orange, the difference blend turns white into blue. */
+html.paper .mix-blend-difference,
+html.paper [style*="difference"] {
+  mix-blend-mode: normal !important;
+  filter: drop-shadow(0 0 6px rgb(30 9 2 / 0.45));
+}
+@media (min-width: 810px) and (min-aspect-ratio: 1/1) {
+  html:is(.flight, .paper) #expertise .journey-beat {
+    inset: auto auto 6.5vh 5vw;
+    width: min(36vw, 600px);
+    margin: 0;
+  }
+  html:is(.flight, .paper) #expertise .journey-beat > * {
+    max-width: none;
+  }
+  html:is(.flight, .paper) #expertise .skill p:not(.skill-n) {
+    max-width: 36ch;
+    font-size: clamp(17px, 1.3vw, 23px);
+    line-height: 1.45;
+  }
+  html:is(.flight, .paper) #expertise .skill ul {
+    max-width: 48ch;
+    margin-top: 12px;
+    font-size: clamp(14px, 0.98vw, 17px);
+  }
+}
 .journey-title {
   font-family: var(--font-display);
   font-weight: 600;

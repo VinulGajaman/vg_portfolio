@@ -11,7 +11,7 @@ import { expertise, expertiseRows } from "@/content/expertise";
 import { processSection, processSteps } from "@/content/process";
 import { projects } from "@/content/projects";
 import { education, experience, roles } from "@/content/experience";
-import { FEATURED, LENGTH } from "@/three/script";
+import { FEATURED, FLIGHT, LENGTH, PAPER } from "@/three/script";
 import { AboutHint } from "./AboutHint";
 import { JourneyCanvas } from "./JourneyCanvas";
 import { Beat, Stage } from "./Stage";
@@ -26,6 +26,27 @@ const List = ({ items }: { items: string[] }) => (
     ))}
   </ul>
 );
+
+/** When the words of each discipline are there in the long film, in screens. */
+const FILM: [number, number][] = [[2.28, 3.1], [3.8, 4.7], [5.06, 5.83], [6.3, 7.12], [7.42, 8.22]];
+const film = (a: number, b: number) => [a, b, 0.12].map((s) => (s / (FLIGHT + 1)).toFixed(4)).join(",");
+/** The same for the film of paper. */
+const SHEETS: [number, number][] = [[4.95, 5.62], [6.62, 7.5], [8.0, 8.66], [9.4, 10.3], [10.95, 11.7]];
+const sheet = (a: number, b: number) => [a, b, 0.12].map((s) => (s / (PAPER + 1)).toFixed(4)).join(",");
+
+/** Titles are kept in capitals; where they are set in small letters these keep theirs. */
+const NAMES: Record<string, string> = { ai: "AI", devops: "DevOps", web3: "Web3" };
+const calm = (t: string) => {
+  const s = t.toLowerCase().replace(/[a-z0-9]+/g, (w) => NAMES[w] ?? w);
+  const words = (s[0].toUpperCase() + s.slice(1)).split(" ");
+  // A word with a hyphen stays on one line.
+  return words.map((w, i) => (
+    <Fragment key={i}>
+      {i > 0 && " "}
+      {w.includes("-") ? <span className="whitespace-nowrap">{w}</span> : w}
+    </Fragment>
+  ));
+};
 
 export function Journey() {
   const cv = getMediaMap()["cv-pdf"];
@@ -109,17 +130,17 @@ export function Journey() {
       </Stage>
 
       <Stage id="expertise" labelledBy="expertise-title" screens={LENGTH.expertise}>
-        <Beat from={0.09} to={0.27}>
+        <Beat from={0.09} to={0.27} flight={film(0.75, 1.95)} paper={sheet(3.4, 4.5)} className="skill-open">
           <Eyebrow>{expertise.eyebrow}</Eyebrow>
           <h2 id="expertise-title" className="journey-title journey-title--big mt-5">
-            {expertise.title.join(" ")}
+            {calm(expertise.title.join(" "))}
           </h2>
           <p className="type-lead mt-4 text-white/85">{expertise.counter}</p>
         </Beat>
         {expertiseRows.map((r, i) => (
-          <Beat key={r.number} from={0.27 + i * 0.121} to={0.27 + (i + 1) * 0.121}>
-            <p className="type-ui text-accent">{r.number}</p>
-            <h3 className="journey-title mt-3">{r.title}</h3>
+          <Beat key={r.number} from={0.27 + i * 0.121} to={0.27 + (i + 1) * 0.121} flight={film(...FILM[i])} paper={sheet(...SHEETS[i])} className={`skill skill--${i + 1}`}>
+            <p className="skill-n type-ui text-accent">{r.number}</p>
+            <h3 className="journey-title mt-3">{calm(r.title)}</h3>
             <p className="type-body mt-4 text-white/85">{r.description}</p>
             <List items={r.bullets} />
           </Beat>

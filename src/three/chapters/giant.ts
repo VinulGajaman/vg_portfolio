@@ -9,8 +9,8 @@
  * sparks) is a function of time in the vertex shader.
  */
 import {
-  AlwaysDepth, BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter,
-  Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Points, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, ZeroFactor, WebGLRenderTarget, type Material, type Object3D,
+  AlwaysDepth, BufferAttribute, BufferGeometry, CustomBlending, DepthTexture, DoubleSide, Euler, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LessEqualCompare, LinearFilter,
+  Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, PerspectiveCamera, Points, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, UnsignedIntType, ZeroFactor, WebGLRenderTarget, type Material, type Object3D,
 } from "three";
 import type { Chapter, Ctx } from "../types";
 import { air, NOISE, Ocean, SEA, SKY, TILE } from "../ocean";
@@ -30,7 +30,7 @@ const NECK = 10;
 /** Depth at which it waits. */
 const SUNK = 84;
 /** Middle of the galaxy, metres behind the pupil. */
-const CORE = 36;
+export const CORE = 36;
 /** Screens into the section, in sixths: the slabs rise, the first one is read, how long each takes, and the start of the flight. */
 const CALL = 0.28;
 const SPEAK = 0.345;
@@ -157,9 +157,33 @@ float level(vec2 p,float t){ return textureLod(tW,p/${f(TILE)},lod(t,max(uEye.y,
 #define SOFT sqrt(uSwell)*1.5
 `;
 /** The dark behind the pupil. d in the frame of the flight: right, up, forward. */
-const VOID = /* glsl */ `
+export const VOID = /* glsl */ `
 uniform mat3 uIn;
 vec3 inner(vec3 w){ vec3 d=w*uIn; vec2 q=d.xy/max(.25,d.z+.6); float a=vn(q*2.3+uTime*.02), b=vn(q*mat2(1.6,1.2,-1.2,1.6)*2.6-uTime*.03+a*2.); float n=a*.6+b*.4; float band=exp(-pow((q.y-q.x*.32)*2.6+(a-.5)*.7,2.)); return vec3(.0065,.0055,.0058)+vec3(.075,.0185,.0035)*n*n*n*band*2.2+vec3(.018,.006,.003)*n*n; }
+`;
+
+/** Rest pose of a point, lids included. */
+const BODY = /* glsl */ `attribute vec4 aRock,aLid,aFace; uniform float uShut; ${PLACE} vec3 body(out vec3 l){ l=aLid.xyz/32.; return aRock.xyz/256.+l*uShut; }`;
+/** Direction of the soft light from the clouds: from the left and above, along the face, so that all relief throws shadows. */
+const KEY = new Vector3(-0.8, 0.46, 0.4).normalize();
+/** Half the size of the shadow picture, metres. */
+const CAST = 52;
+const turned = (a: number, b: number, c: number) => {
+  const e = new Matrix4().makeRotationFromEuler(new Euler(a, b, c)).elements;
+  return `mat3(${[e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]].map(f).join(",")})`;
+};
+/** Broken stone from three sides. Gives the tilt of the surface and its height. */
+const STONE = /* glsl */ `
+uniform sampler2D tG;
+#define TURN_A ${turned(0.5, 0.35, 0.9)}
+#define TURN_B ${turned(-0.4, 0.8, 2.3)}
+vec4 chips(mat3 M,vec3 p,vec3 n,float s,float o){ vec3 q=M*p*s+o, w=abs(M*n); w*=w; w*=w; w/=w.x+w.y+w.z; vec3 a=texture2D(tG,q.zy).xyz, b=texture2D(tG,q.xz).xyz, c=texture2D(tG,q.xy).xyz; vec2 x=a.xy*2.-1., y=b.xy*2.-1., z=c.xy*2.-1.; return vec4((vec3(0.,x.y,x.x)*w.x+vec3(y.x,0.,y.y)*w.y+vec3(z.x,z.y,0.)*w.z)*M,a.z*w.x+b.z*w.y+c.z*w.z); }
+`;
+/** Share of the clouds' light that reaches a point; their size makes the edge of a shadow soft. */
+const SHADOW = (low: boolean) => /* glsl */ `
+uniform sampler2DShadow tCast; uniform mat4 uCastM; uniform vec3 uKey;
+const vec3 KEYC=vec3(2.45,1.52,1.02);
+float lit2(vec3 p,vec3 m){ vec4 q=uCastM*vec4(p-uG+m*.30,1.); vec3 u=q.xyz*.5+.5; u.z-=.0016; float r=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))*6.2832, s=0.; for(int i=0;i<${low ? 4 : 8};i++){ float g=float(i), a=r+g*2.39996, l=sqrt((g+.5)/${low ? "4." : "8."})*.0085; s+=texture(tCast,vec3(u.xy+vec2(cos(a),sin(a))*l,u.z)); } return s/${low ? "4." : "8."}; }
 `;
 
 const OVER = { transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const;
@@ -215,6 +239,10 @@ export class Giant implements Chapter {
   private sparks: Points<BufferGeometry, ShaderMaterial>;
   /** The whole giant as the water sees it, from water to crown. */
   private mirror: WebGLRenderTarget;
+  /** Its own shadow, as the lit clouds see it. */
+  private shadow: WebGLRenderTarget;
+  private caster = new Scene();
+  private sunlens = new OrthographicCamera(-CAST, CAST, CAST, -CAST, 10, 160);
   private seer = new PerspectiveCamera(40, 1.15, 1, 900);
   private seen = new Matrix4();
   private rand = rng(77);
@@ -255,6 +283,7 @@ export class Giant implements Chapter {
   private aim = new Vector3();
   private from = new Vector3();
   private eye = new Vector3();
+  private aside = new Vector3();
   private ahead = new Vector3(0, 0, -1);
   private side = new Vector3(1, 0, 0);
   private up = new Vector3(0, 1, 0);
@@ -262,13 +291,18 @@ export class Giant implements Chapter {
   constructor(private ctx: Ctx, private ocean: Ocean, private model: GiantModel, groups: SkillSet[]) {
     const low = ctx.tier === "low";
     this.mirror = new WebGLRenderTarget(low ? 230 : 460, low ? 200 : 400, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter });
+    const side = low ? 640 : 1280;
+    const depth = new DepthTexture(side, side, UnsignedIntType);
+    depth.compareFunction = LessEqualCompare;
+    depth.minFilter = depth.magFilter = LinearFilter;
+    this.shadow = new WebGLRenderTarget(side, side, { depthTexture: depth });
     const u = (this.u = {
       ...ocean.u,
       uEye: { value: this.camera.position }, uInv: { value: new Matrix4() }, uCam: { value: new Matrix4() }, uClip: { value: new Vector2(this.camera.near, this.camera.far) },
       uG: { value: new Vector3(0, -SUNK, -FAR) }, uTurn: { value: new Vector3() }, uFog: { value: 0 }, uSwell: { value: 0 }, uTop: { value: 0 }, uAge: { value: 0 }, uRing: { value: this.rings }, uGust: { value: 0 }, uFront: { value: 0 }, uChurn: { value: 0 },
       tMir: { value: this.mirror.texture }, uMirM: { value: this.seen }, uShut: { value: 1 }, uPour: { value: 0 }, uHeat: { value: 0 }, uGlow: { value: 0 }, uE0: { value: new Vector3() }, uE1: { value: new Vector3() },
       uDeep: { value: 0 }, uVeil: { value: 0 }, tNear: { value: null as unknown }, tFar: { value: null as unknown }, uScreen: { value: new Vector2(1, 1) }, uSoft: { value: new Vector2(1, 1) }, uView: { value: new Matrix4() },
-      tC: { value: ctx.textures.rock_c }, tN: { value: ctx.textures.rock_n }, uGaze: { value: this.gaze }, uPupil: { value: 0.17 }, uIn: { value: null as unknown }, uWind: { value: 0 }, uMouth: { value: new Vector3() }, uOut: { value: new Vector3(0, 0, 1) },
+      tG: { value: ctx.textures.rock_g }, tCast: { value: this.shadow.depthTexture }, uCastM: { value: new Matrix4() }, uKey: { value: KEY }, uGaze: { value: this.gaze }, uPupil: { value: 0.17 }, uIn: { value: null as unknown }, uWind: { value: 0 }, uMouth: { value: new Vector3() }, uOut: { value: new Vector3(0, 0, 1) },
       uHole: { value: new Vector4(0, 0, 0, 1) }, uAspect: { value: 1 }, uCore: { value: 0 }, uBlast: { value: 0 }, uDots: { value: 1000 }, uShow: { value: 0 },
       uO: { value: this.eye }, uBall2: { value: model.radius * 0.975 }, uGale: { value: 0 },
     });
@@ -293,35 +327,51 @@ export class Giant implements Chapter {
     [u.tNear.value, u.tFar.value] = this.fog.textures;
     this.rock = new Mesh(model.mesh, new ShaderMaterial({
       uniforms: u,
-      vertexShader: `attribute vec4 aRock,aLid,aFace; uniform float uShut; varying vec3 vP,vL,vN; varying vec4 vK; varying float vF; ${PLACE}
-      void main(){ vec3 p=aRock.xyz/256.; vec3 l=aLid.xyz/32.; p+=l*uShut; vL=p; vN=normal; vF=length(l)*uShut; vK=vec4(aRock.w/4000.,aLid.w/127.,aFace.w,0.); vP=place(p); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
-      fragmentShader: `varying vec3 vP,vL,vN; varying vec4 vK; varying float vF; uniform sampler2D tC,tN; uniform float uPour,uHeat,uGlow,uDeep; uniform vec3 uE0,uE1; ${lit}${VEILED}
-      vec3 grain(vec3 p,vec3 w){ vec2 a=texture2D(tN,p.zy).xy*2.-1., b=texture2D(tN,p.xz).xy*2.-1., c=texture2D(tN,p.xy).xy*2.-1.; return vec3(0.,a.y,a.x)*w.x+vec3(b.x,0.,b.y)*w.y+vec3(c.x,c.y,0.)*w.z; }
+      vertexShader: `${BODY} varying vec3 vP,vL,vN; varying vec4 vK; varying float vF;
+      void main(){ vec3 l; vec3 p=body(l); vL=p; vN=normal; vF=length(l)*uShut; vK=vec4(aRock.w/4000.,aLid.w/127.,aFace.w,0.); vP=place(p); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
+      fragmentShader: `varying vec3 vP,vL,vN; varying vec4 vK; varying float vF; uniform float uPour,uHeat,uGlow,uDeep; uniform vec3 uE0,uE1; ${lit}${VEILED}${STONE}${SHADOW(low)}
+      /* Highlight of a rough surface (GGX). */
+      float shine(vec3 n,vec3 V,vec3 l,float r){ vec3 h=normalize(l-V); float a=r*r, nh=max(dot(n,h),0.), d=nh*nh*(a*a-1.)+1., nl=max(dot(n,l),0.), nv=max(-dot(n,V),.05), k=a*.5+.06; return nl*a*a/(12.566*d*d)/((nl*(1.-k)+k)*(nv*(1.-k)+k))*(.04+.96*pow(1.-max(dot(h,l),0.),5.)); }
       void main(){
         vec3 V=vP-uEye; float dist=length(V); V/=dist; float k=loose(vL); if(uDeep>.5){ gl_FragColor=vec4(dist); return; }
         vec3 n0=normalize(vN); if(vF>.08){ vec3 g=normalize(cross(dFdx(vL),dFdy(vL))); n0=normalize(mix(n0,g*sign(dot(g,n0)+.2),smoothstep(.1,.9,vF))); }
-        vec3 w=pow(abs(n0),vec3(4.)); w/=w.x+w.y+w.z; float near=smoothstep(60.,12.,dist);
-        vec3 n=n0+grain(vL*.085,w)*.75${low ? "" : "+grain(vL*.31+.3,w)*.55"}; if(near>.01) n+=grain(vL*1.3,w)*.6*near;
-        n=normalize(spin(normalize(n),k)); vec3 m=normalize(spin(n0,k));
-        vec3 col=(texture2D(tC,vL.zy*.085).rgb*w.x+texture2D(tC,vL.xz*.085).rgb*w.y+texture2D(tC,vL.xy*.085).rgb*w.z); float g=dot(col,vec3(.35,.4,.25)); vec2 rq=vec2(atan(vL.x,vL.z+8.)*24.,vL.y); float stain=vn(vec2(rq.x*.45,vL.y*.045))*.6+vn(vec2(rq.x*1.5,vL.y*.09+7.))*.4;
-        vec3 al=mix(vec3(g),col,.45)*vec3(1.06,.98,.92)*mix(.6,1.3,stain)*10.; float ao=vK.z; ao*=ao; float cr=exp(-pow(vK.x/.34,2.)); al*=1.-.75*cr;
-        // Wet rock: darker and shining. Weed and salt where the swell reaches.
-        float tide=smoothstep(9.,1.,vP.y+3.*stain); float wet=clamp(max(tide,uPour*(.35+.65*stain))+.12,0.,1.); al*=mix(1.,.46,wet); al=mix(al,vec3(.020,.022,.012),tide*smoothstep(5.,1.,vP.y)*.6);
-        // Thin sheets still running down it.
-        float run=vn(vec2(rq.x*3.4,(rq.y+uTime*10.)*.13))*.55+vn(vec2(rq.x*9.1+5.,(rq.y+uTime*14.)*.21))*.45; float bed=vn(vec2(rq.x*.42+3.,rq.y*.035)); run=smoothstep(.56,.80,run+.10*uPour)*smoothstep(.62-.42*uPour,.86-.36*uPour,bed)*min(1.,uPour*1.6)*(1.-w.y*.6);
-        float open=smoothstep(.0,.75,ao)*through(vP); vec3 S=normalize(vec3(uS.x,0.,uS.z)); vec3 sun=uSunC*vec3(1.,.55,.30);
-        vec3 E=sun*max(dot(n,uS),0.)*smoothstep(-.02,.22,dot(m,uS))*open*3.4;
-        E+=vec3(1.,.36,.12)*pow(max(dot(n,S)*.5+.5,0.),4.)*.42*ao;                                  // the burning horizon behind it
-        E+=(vec3(.20,.155,.140)*(.55+.45*n.y)+vec3(1.,.60,.40)*pow(max(dot(n,normalize(vec3(-.74,.38,.55))),0.),1.6)*.92)*ao;   // the rest of the sky
-        E+=vec3(.105,.050,.024)*max(-n.y,0.)*ao*smoothstep(50.,0.,vP.y);                                      // light off the water
-        for(int i=0;i<2;i++){ vec3 l=(i==0?uE0:uE1)-vP; float d=length(l); E+=vec3(1.,.25,.035)*uGlow*max(dot(n,l/d)*.75+.25,0.)*30./(9.+d*d)*smoothstep(3.0,4.6,d+1.)*(.3+.7*ao); }
+        // Three sizes of broken stone, each turned another way: nothing repeats in step.
+        float near=smoothstep(75.,15.,dist); vec4 a=chips(TURN_A,vL,n0,.047,.13), b=chips(TURN_B,vL,n0,.171,.61); vec3 bump=a.xyz*1.05+b.xyz*.72; float hh=a.w*.55+b.w*.45;
+        if(near>.01){ vec4 c=chips(TURN_A,vL.zxy,n0.zxy,.83,.37); bump+=c.yzx*.55*near; hh+=(c.w-.5)*.35*near; }
+        vec3 n=normalize(spin(normalize(n0+bump),k)), m=normalize(spin(n0,k));
+        float ao=vK.z; ao*=ao; float cav=smoothstep(.12,.62,hh), cr=exp(-pow(vK.x/.30,2.)); float occ=ao*mix(.32,1.,cav)*(1.-.8*cr);
+        // Beds of ash and basalt, iron that has run out of them, salt, lichen.
+        vec2 rq=vec2(atan(vL.x,vL.z+8.)*24.,vL.y); float big=vn(vL.xy*.085+vL.z*.06), mid=vn(vL.zy*.31+vL.x*.23+9.), bed=vn(vec2(vL.y*.55+big*2.6,rq.x*.02)), fine=vn(vec2(vL.y*2.3+big*7.+mid*1.5,rq.x*.05));
+        float streak=vn(vec2(rq.x*1.15+mid*.8,vL.y*.07))*.62+vn(vec2(rq.x*3.7,vL.y*.13+4.))*.38;
+        vec3 al=mix(vec3(.052,.049,.047),vec3(.150,.134,.118),smoothstep(.25,.78,bed*.62+big*.38)); al=mix(al,vec3(.205,.182,.156),smoothstep(.62,.84,fine)*.38);
+        float rust=smoothstep(.50,.80,mid*.45+streak*.55+cr*.18); al=mix(al,vec3(.165,.066,.027),rust*.62);
+        al=mix(al,vec3(.082,.080,.046),smoothstep(.56,.78,vn(vL.xz*.47+vL.y*.19)*.7+hh*.3)*smoothstep(-.05,.55,m.y)*.55);
+        al=mix(al,al*.36,smoothstep(.56,.80,streak)*.75);                                                      // where water always runs it is black
+        al*=mix(.52,1.28,cav)*(.86+.28*vn(vL.xy*5.3+vL.z*4.1));
+        float lime=smoothstep(.72,.93,vn(vec2(rq.x*2.3+3.,vL.y*.055)))*smoothstep(.35,.75,cav)*(1.-vK.y*.5); al=mix(al,vec3(.34,.305,.262),lime*.40);
+        // Wet rock: darker and shining, first in the hollows. Weed and salt where the swell reaches.
+        float tide=smoothstep(9.,1.,vP.y+3.*streak); float wet=clamp(max(tide,uPour*(.45+.75*streak))+.10+.22*(1.-cav),0.,1.); al*=mix(1.,.44,wet); al=mix(al,vec3(.020,.023,.012),tide*smoothstep(5.,1.,vP.y)*.7);
+        float run=vn(vec2(rq.x*3.4,(rq.y+uTime*10.)*.13))*.55+vn(vec2(rq.x*9.1+5.,(rq.y+uTime*14.)*.21))*.45; float way=vn(vec2(rq.x*.42+3.,rq.y*.035)); run=smoothstep(.56,.80,run+.10*uPour)*smoothstep(.62-.42*uPour,.86-.36*uPour,way)*min(1.,uPour*1.6)*(1.-abs(m.y)*.6);
+        n=normalize(mix(n,m,run*.55)); float rough=mix(mix(.86,.66,cav),mix(.34,.56,smoothstep(40.,150.,dist)),wet*.85);
+        float open=smoothstep(.0,.75,ao)*through(vP), key=lit2(vP,m); vec3 S=normalize(vec3(uS.x,0.,uS.z)); vec3 sun=uSunC*vec3(1.,.55,.30);
+        vec3 E=sun*max(dot(n,uS),0.)*smoothstep(-.02,.22,dot(m,uS))*open*mix(.5,1.,cav)*6.5;
+        E+=vec3(1.,.34,.11)*pow(max(dot(n,S)*.5+.5,0.),4.)*.46*occ;                                  // the burning horizon behind it
+        E+=KEYC*max(dot(n,uKey),0.)*smoothstep(-.05,.25,dot(m,uKey))*key*mix(.45,1.,cav);             // lit clouds on the other side: low, along the rock
+        E+=mix(vec3(.140,.092,.070),vec3(.185,.182,.190),n.y*.5+.5)*occ*(1.+.8*al);                   // the rest of the sky
+        E+=vec3(.120,.052,.022)*max(-n.y,0.)*occ*smoothstep(50.,0.,vP.y);                              // light off the water
+        for(int i=0;i<2;i++){ vec3 l=(i==0?uE0:uE1)-vP; float d=length(l); E+=vec3(1.,.21,.028)*uGlow*max(dot(n,l/d)*.8+.2,0.)*34./(8.+d*d)*smoothstep(3.0,4.6,d+1.)*(.25+.75*occ); }
         vec3 c=al*E;
-        float nv=max(-dot(n,V),0.), fr=.04+.96*pow(1.-nv,5.); vec3 R=reflect(V,n); vec3 H=normalize(uS-V); float gl=mix(16.,90.,wet); c+=(sky(vec3(R.x,abs(R.y),R.z))*fr*mix(.25,.95,wet)*ao)+sun*open*pow(max(dot(n,H),0.),gl)*fr*mix(.6,5.,wet)*smoothstep(-.05,.15,dot(m,uS));
-        c=mix(c,vec3(.115,.090,.080)*ao+sun*(.05+.60*pow(max(dot(V,uS),0.),4.))*open*.5,run*.42);
+        float nv=max(-dot(n,V),0.), fr=.04+.96*pow(1.-nv,5.)*(1.-rough*.75); vec3 R=reflect(V,n);
+        c+=sky(vec3(R.x,abs(R.y),R.z))*fr*mix(.18,1.,wet)*occ; c+=min(sun*open*shine(n,V,uS,rough)*smoothstep(-.05,.15,dot(m,uS))*3.+KEYC*key*occ*shine(n,V,uKey,rough)*3.1416,vec3(.55,.42,.34));
+        c=mix(c,vec3(.105,.082,.072)*occ+KEYC*key*.030+sun*(.05+.60*pow(max(dot(V,uS),0.),4.))*open*.5,run*.34);
         // Its breath fans the fire inside.
         float vein=exp(-pow(vK.x/.20,2.))*smoothstep(.35,.7,vn(vL.xy*.23+vL.z*.2)); c+=vec3(1.,.20,.022)*vein*uHeat*(1.1+.5*sin(uTime*5.+vL.y*.8));
         gl_FragColor=vec4(max(veiled(haze(c,V,dist),tNear),0.),1.); }`,
     }));
+    // What the lit clouds see of it: the picture in which every point of the rock looks up whether it lies in shadow.
+    const cast = new Mesh(model.mesh, new ShaderMaterial({ uniforms: u, side: DoubleSide, colorWrite: false, vertexShader: `${BODY} uniform mat4 uCastM; void main(){ vec3 l; vec3 p=body(l); gl_Position=uCastM*vec4(place(p)-uG,1.); }`, fragmentShader: "void main(){ gl_FragColor=vec4(1.); }" }));
+    cast.frustumCulled = false;
+    this.caster.add(cast);
 
     // Eyes: black glass over a slow fire.
     const ball = new SphereGeometry(model.radius * 0.975, low ? 40 : 64, low ? 28 : 44);
@@ -329,16 +379,19 @@ export class Giant implements Chapter {
       const b = new Mesh(ball, new ShaderMaterial({
         uniforms: u,
         vertexShader: "varying vec3 vP,vN; void main(){ vN=position; vec4 q=modelMatrix*vec4(position,1.); vP=q.xyz; gl_Position=projectionMatrix*viewMatrix*q; }",
-        fragmentShader: `varying vec3 vP,vN; uniform vec3 uGaze; uniform float uPupil,uGlow,uHeat; ${lit}${VOID}${VEILED}
+        fragmentShader: `varying vec3 vP,vN; uniform vec3 uGaze; uniform float uPupil,uGlow,uHeat; uniform vec3 uKey; ${lit}${VOID}${VEILED}
         void main(){
           vec3 V=vP-uEye; float dist=length(V); V/=dist; vec3 n=normalize(vN), a=normalize(cross(uGaze,vec3(0.,1.,0.))), b=cross(a,uGaze); float o=acos(clamp(dot(n,uGaze),-1.,1.)); vec2 q=vec2(dot(n,a),dot(n,b)); float th=atan(q.y,q.x);
           float I=.56, x=(o-uPupil)/(I-uPupil); vec2 e=normalize(q+1e-5);
-          float fib=vn(vec2(dot(e,vec2(9.,5.))+dot(e,vec2(-7.,12.))*.7,o*5.-uTime*.25))*.5+vn(e*17.+vec2(o*7.,uTime*.3))*.32+vn(e*46.+o*4.)*.18; float fire=pow(fib,1.6)*1.9;
-          vec3 iris=mix(vec3(1.,.205,.022)*2.3,vec3(1.,.095,.007)*.95,smoothstep(.0,.75,x))*fire*(.75+.8*uHeat); iris*=smoothstep(1.,.80,x)*smoothstep(-.02,.10,x); iris+=vec3(1.,.24,.035)*1.2*exp(-pow((x-.05)/.06,2.));
-          float vein=pow(1.-abs(vn(n.xy*5.+n.z*3.)*2.-1.),12.); vec3 white=vec3(.030,.022,.019)+vec3(1.,.16,.015)*vein*.30;
-          vec3 c=mix(iris,white,smoothstep(.97,1.05,x))*uGlow; c=mix(c,inner(V),smoothstep(.02,-.02,x));
-          vec3 R=reflect(V,n); float fr=.04+.96*pow(1.-max(-dot(n,V),0.),5.); c+=sky(vec3(R.x,abs(R.y),R.z))*fr*.7*smoothstep(-.06,.06,x);
-          c*=mix(.25,1.,smoothstep(2.9,1.3,(n.y+.0)*2.6)); // shadow of the lid
+          // The fire lies deep under the glass: a second layer, seen through the first, moves behind it.
+          vec2 q2=q+vec2(dot(V,a),dot(V,b))*.10; vec2 e2=normalize(q2+1e-5); float o2=length(q2), t=uTime;
+          float warp=vn(q*9.+t*.05)*1.6; float f1=vn(e*21.+vec2(o*3.+warp,-o*2.)), f2=vn(e*58.+vec2(warp,o*5.)), f3=vn(e2*11.+vec2(o2*4.-t*.16,t*.09)), pit=smoothstep(.62,.80,vn(q*17.+4.));
+          float fibre=pow(f1*.40+f2*.60,1.7)*1.9, coal=smoothstep(.30,.85,f3); float ring=exp(-pow((x-.12-.16*(f3-.5))/.17,2.));
+          vec3 iris=mix(vec3(.16,.022,.0030),vec3(.95,.140,.0120),coal)*(.42+.8*fibre)*mix(1.2,.40,smoothstep(.15,1.,x)); iris+=vec3(1.,.205,.022)*(ring*(.50+.62*fibre)+pow(fibre*coal,2.)*.10)*(1.+.8*uHeat); iris*=1.-.75*pit*smoothstep(.1,.4,x); iris*=smoothstep(1.02,.74,x)*smoothstep(-.03,.09,x)*1.55;
+          float vein=pow(1.-abs(vn(n.xy*5.+n.z*3.+warp*.3)*2.-1.),14.); vec3 white=vec3(.016,.012,.010)*(.5+vn(n.xy*12.))+vec3(1.,.13,.010)*vein*.16*smoothstep(1.5,1.,x);
+          vec3 c=mix(iris,white,smoothstep(.95,1.10,x))*uGlow; c=mix(c,inner(V),smoothstep(.02,-.02,x));
+          vec3 R=reflect(V,n); float fr=.04+.96*pow(1.-max(-dot(n,V),0.),5.); c+=(sky(vec3(R.x,abs(R.y),R.z))*fr*1.3+vec3(1.,.62,.40)*pow(max(dot(R,uKey),0.),260.)*1.6)*smoothstep(-.06,.06,x);
+          c*=mix(.12,1.,smoothstep(.95,.12,n.y))*mix(.45,1.,smoothstep(-.75,-.25,n.y)); // shadow of the lid
           gl_FragColor=vec4(max(veiled(haze(c,V,dist*.5),tNear),0.),1.); }`,
       }));
       this.balls.push(b);
@@ -360,10 +413,10 @@ export class Giant implements Chapter {
     this.falls = new Mesh(fg, new ShaderMaterial({
       uniforms: u, side: DoubleSide, ...OVER,
       vertexShader: `attribute vec4 iE,iS; varying vec4 vA; varying vec3 vP; varying float vW,vD; uniform float uPour,uTime,uWind; uniform vec3 uEye,uOut; ${PLACE}
-      void main(){ vec3 T=place(iE.xyz); float s=max(T.y,.0)+.4, end=sqrt(2.*s/${f(G)}), t=position.y*end; vec2 h=normalize(T.xz-uG.xz+1e-3); float w=(.35+1.5*iS.x*iS.x)*(.55+.45*uPour)*(1.+t*.55); vec3 r=normalize(vec3(uEye.z-T.z,0.,T.x-uEye.x));
-        vec3 p=T; p.y-=.5*${f(G)}*t*t; p.xz+=h*(.5+1.6*iS.y)*t+uOut.xz*uWind*t*t*3.; p+=r*position.x*w; vA=vec4(position.x,t,iS.z,smoothstep(iS.w*.75,iS.w*.75+.3,uPour)); vW=w; vD=smoothstep(.0,.12,position.y); vP=p; gl_Position=T.y<.6||vA.w<.004?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(p,1.); }`,
+      void main(){ vec3 T=place(iE.xyz); float s=max(T.y,.0)+.4, end=sqrt(2.*s/${f(G)}), t=position.y*end; vec2 h=normalize(T.xz-uG.xz+1e-3); float w=(.35+1.5*iS.x*iS.x)*(.55+.45*uPour)*(1.+t*.55)*smoothstep(-.05,.45,t); vec3 r=normalize(vec3(uEye.z-T.z,0.,T.x-uEye.x));
+        vec3 p=T; p.y-=.5*${f(G)}*t*t; p.xz+=h*(.5+1.6*iS.y)*t+uOut.xz*uWind*t*t*3.; p+=r*position.x*w; vA=vec4(position.x,t,iS.z,smoothstep(iS.w*.75,iS.w*.75+.3,uPour)); vW=w; vD=smoothstep(.02,.40,position.y); vP=p; gl_Position=T.y<.6||vA.w<.004?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(p,1.); }`,
       fragmentShader: `varying vec4 vA; varying vec3 vP; varying float vW,vD; ${lit}${VEILED}
-      void main(){ vec3 V=vP-uEye; float dist=length(V); V/=dist; float b=(uTime-vA.y)*2.6+vA.z*50.; float x=vA.x*vW; float n=vn(vec2(x*2.3+vA.z*90.,b))*.6+vn(vec2(x*6.+vA.z*30.,b*2.6))*.4; float th=.30+.10*vA.y; float a=smoothstep(th,th+.34,n*(1.-vA.x*vA.x*.75))*vA.w*vD*exp(-vA.y*.30)*.62; if(a<.003) discard;
+      void main(){ vec3 V=vP-uEye; float dist=length(V); V/=dist; float b=(uTime-vA.y)*2.6+vA.z*50.; float x=vA.x*vW; float n=vn(vec2(x*2.3+vA.z*90.,b))*.6+vn(vec2(x*6.+vA.z*30.,b*2.6))*.4; float th=.30+.10*vA.y; float a=smoothstep(th,th+.34,n*(1.-vA.x*vA.x*.75))*vA.w*vD*exp(-vA.y*.42)*.46; if(a<.003) discard;
         vec3 c=vec3(.135,.106,.094)+uSunC*vec3(1.,.55,.30)*(.05+.75*pow(max(dot(V,uS),0.),5.))*mix(.35,1.,shade(vP)); gl_FragColor=vec4(veiled(haze(c,V,dist),tNear)*a,a); }`,
     }));
     this.falls.renderOrder = 2;
@@ -757,6 +810,15 @@ export class Giant implements Chapter {
     return w.yaw * RAD * (1 - portrait);
   };
 
+  /** The galaxy as it is now, for a scene that goes on with it: its sparks, their time, and how the lens stands before it. */
+  get spiral() {
+    return { geometry: this.sparks.geometry, time: this.u.uTime as { value: number }, rim: this.model.radius * 0.975 * Math.cos(0.5), hand: this.aside };
+  }
+  /** Time goes on in there while another scene shows it. */
+  passing(dt: number) {
+    this.ocean.advance(dt);
+  }
+
   /** The world behind the pupil: a galaxy of sparks, and on through it. */
   private within(p: number, dt: number, first: boolean, own: number) {
     const { u, camera: cam, v } = this;
@@ -769,7 +831,8 @@ export class Giant implements Chapter {
     if (this.inside) {
       const start = -v.copy(this.eye).sub(cam.position).length();
       const z = lerp(start, CORE + 4, ss(FLY + 0.15, 1.36, p));
-      cam.position.copy(this.eye).addScaledVector(this.ahead, z).addScaledVector(this.side, pointer.x * 1.1 * own).addScaledVector(this.up, pointer.y * 0.7 * own);
+      this.aside.set(pointer.x * 1.1 * own, pointer.y * 0.7 * own, 0);
+      cam.position.copy(this.eye).addScaledVector(this.ahead, z).addScaledVector(this.side, this.aside.x).addScaledVector(this.up, this.aside.y);
     }
   }
 
@@ -787,6 +850,17 @@ export class Giant implements Chapter {
     const was = hide.map((o) => o.visible);
     hide.forEach((o) => (o.visible = false));
     u.uView.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    if (this.rock.visible) {
+      this.v.set(0, 34, 0);
+      const c = this.sunlens;
+      c.position.copy(this.v).addScaledVector(KEY, 80);
+      c.lookAt(this.v);
+      c.updateMatrixWorld();
+      u.uCastM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+      r.setRenderTarget(this.shadow);
+      r.clear();
+      r.render(this.caster, c);
+    }
     if (this.stale) {
       this.stale = false;
       fog.clear(r);
@@ -840,6 +914,8 @@ export class Giant implements Chapter {
       (m.material as Material | undefined)?.dispose();
     });
     this.mirror.dispose();
+    this.shadow.dispose();
+    this.caster.traverse((o) => ((o as Mesh).material as Material | undefined)?.dispose());
     this.fog.dispose();
     this.slabs.dispose();
   }

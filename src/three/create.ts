@@ -16,11 +16,16 @@ import { Tale } from "./chapters/tale";
 import { Liquid } from "./liquid";
 import { BlackDrop } from "./chapters/blackdrop";
 import { Board } from "./chapters/board";
+import { Silk } from "./chapters/silk";
+import { Meteor, loadMeteor } from "./chapters/meteor";
+import { Flight } from "./chapters/flight";
+import { Paper } from "./chapters/paper";
+import { expertiseScene } from "./expertise-scene";
 import { Cradle } from "./chapters/cradle";
 import { Vault } from "./chapters/vault";
 import { Shaft } from "./chapters/shaft";
 import type { Chapter, Tier } from "./types";
-import { YEARS, FEATURED } from "./script";
+import { YEARS, FEATURED, FLIGHT, PAPER, lengthen } from "./script";
 
 function steel(color: number, roughness: number, metalness = 1) {
   return new MeshStandardMaterial({ color: new Color(color), roughness, metalness });
@@ -55,15 +60,18 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   const s = tier === "high" ? "" : "_s";
   const about = aboutScene();
   // Everything that comes over the network, at once.
+  const expert = expertiseScene();
+  const fall = expert === "meteor" || expert === "flight" ? fetch(`/models/meteor${s}.bin`) : null;
+  fall?.catch(() => undefined);
   const bodies = [about !== "moon" ? fetch(`/models/whale${s}.bin`) : null, fetch(`/models/giant${s}.bin`)] as const;
   const files =   Promise.all([
     load("rock_c", true, true),
     load("rock_n", false, true),
     load("rock_r", false, true),
-    load(tier === "high" ? "pcb_mask" : "pcb_mask_s", false, false),
-    load("pcb_glow", false, false),
-    load("pcb_ao", false, false),
-    ...["monolith", "pcb", "cradle", "vault", "shaft"].map((n) => glb.loadAsync(`${n}.glb`)),
+    load(`rock_g${s}`, false, true),
+    // Only for the circuit board.
+    ...[tier === "high" ? "pcb_mask" : "pcb_mask_s", "pcb_glow", "pcb_ao"].map((n) => (expert === "board" ? load(n, false, false) : null)),
+    ...["monolith", "pcb", "cradle", "vault", "shaft"].map((n) => (n === "pcb" && expert !== "board" ? null : glb.loadAsync(`${n}.glb`))),
     // The ocean has no moon.
     ...(about === "shoal" ? [] : [load(`moon_c${s}`, true, false), load(`moon_s${s}`, false, false), load("moon_h", false, false)]),
   ] as const);
@@ -106,12 +114,12 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   const measured = liquid.prepare(breathe);
 
-  const [rock_c, rock_n, rock_r, pcb_mask, pcb_glow, pcb_ao, stone, pcb, cradle, vault, shaft, ...moons] = (await files) as unknown as Texture[] & { [k: number]: { scene: Object3D } };
+  const [rock_c, rock_n, rock_r, rock_g, pcb_mask, pcb_glow, pcb_ao, stone, pcb, cradle, vault, shaft, ...moons] = (await files) as unknown as Texture[] & { [k: number]: { scene: Object3D } };
   await document.fonts.ready;
   await document.fonts.load("700 40px " + getComputedStyle(document.documentElement).getPropertyValue("--font-clash")).catch(() => undefined);
 
   await breathe();
-  const textures = { rock_c, rock_n, rock_r, pcb_mask, pcb_glow, pcb_ao, moon_c: moons[0], moon_s: moons[1], moon_h: moons[2] } as Record<string, Texture>;
+  const textures = { rock_c, rock_n, rock_r, rock_g, pcb_mask, pcb_glow, pcb_ao, moon_c: moons[0], moon_s: moons[1], moon_h: moons[2] } as Record<string, Texture>;
   const materials = {
     epoxy: steel(0x0c0d0e, 0.44, 0),
     steel: steel(0xb9b6b2, 0.24),
@@ -154,10 +162,16 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     stack.drop.print(i);
   }
   await breathe();
-  const board = new Board(ctx, root(pcb), materials);
+  if (expert === "flight") lengthen(FLIGHT);
+  if (expert === "paper") lengthen(PAPER);
+  for (const k of ["silk", "meteor", "flight", "paper"]) document.documentElement.classList.toggle(k, expert === k);
+  const model2 = fall ? await loadMeteor(fall, breathe) : null;
+  await breathe();
+  const board = expert === "paper" ? new Paper(ctx, stack) : model2 ? (expert === "flight" ? new Flight(ctx, ocean, model2) : new Meteor(ctx, model2)) : expert === "silk" ? new Silk(ctx) : new Board(ctx, root(pcb), materials);
   await breathe();
   make(board);
   const newton = new Cradle(ctx, root(cradle), materials);
+  if (board instanceof Meteor || board instanceof Flight || board instanceof Paper) board.next = newton;
   await breathe();
   make(newton);
   const safe = new Vault(ctx, root(vault), materials, FEATURED.map((s) => projects.find((p) => p.slug === s)!.index));
@@ -174,7 +188,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     slot("about", moon, "flood", 0),
     // From the living ocean it is one single shot: same sea, same sun, no transition at all.
     slot("stack", stack, about === "shoal" ? "cut" : "flip", 0),
-    slot("expertise", board, "fade", 1),
+    slot("expertise", board, expert === "paper" ? "cut" : "fade", expert === "board" ? 1 : 0),
     slot("process", newton, "fade", 1.05),
     slot("work", safe, "lens", 1.05),
     slot("experience", rise, "flood", 0.9),

@@ -44,10 +44,14 @@ export interface Chapter {
   dispose?(): void;
   /** Fine print, drawn over the finished picture with every pixel of the screen. */
   readonly overlay?: Scene;
+  /** Nothing but a full-screen shader: drawn without smoothing of edges, which it does not need. */
+  readonly flat?: boolean;
   /** Full-screen shaders of its extra passes, so that the driver can make them beforehand. */
   readonly passes?: Material[];
   /** Scenes that it draws by itself in its extra passes. */
   readonly also?: Scene[];
+  /** Whichever of its parts is on. */
+  readonly live?: Chapter;
   /** A chapter made of several scenes, of which `scene` and `camera` are the one that is on. */
   readonly parts?: Chapter[];
 }

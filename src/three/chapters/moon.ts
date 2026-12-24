@@ -13,9 +13,8 @@ import { Spray } from "../spray";
 import { PlanarMirror } from "../mirror";
 import { Ripples } from "../ripples";
 import { NOISE } from "../glsl";
-import { clamp, damp, flipAngle, lerp, rng, ss } from "../util";
+import { clamp, damp, f, flipAngle, G, lerp, rng, ss } from "../util";
 
-export const G = 9.81;
 const AREA = 20; // square of simulated ripples …
 const OZ = -11; // … centred here
 const RAD = Math.PI / 180;
@@ -102,7 +101,6 @@ export function waves(rand: () => number): Wave[] {
     return { x: Math.cos(dir), y: Math.sin(dir), k, w: Math.sqrt(G * k + 7.3e-5 * k ** 3), a: lerp(0.034, 0.066, f) / k, ph: rand() * 6.283 };
   });
 }
-export const f = (x: number) => x.toFixed(5);
 
 export const DROP_VERT = /* glsl */ `
 attribute vec4 iPos; attribute vec2 iWob; varying vec2 vq; varying vec3 vR,vU,vB,vC; varying vec2 vS; varying float vr;

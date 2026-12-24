@@ -7,8 +7,7 @@ import {
 } from "three";
 import { Fullscreen } from "./post";
 import { NOISE as SHARED } from "./glsl";
-import { lerp, rng } from "./util";
-import { f, G } from "./chapters/moon";
+import { f, G, lerp, rng } from "./util";
 
 const RAD = Math.PI / 180;
 export const NOISE = SHARED.replace("f=fract(p)", "f=p-i");

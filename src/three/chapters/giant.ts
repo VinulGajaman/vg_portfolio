@@ -17,8 +17,7 @@ import { air, NOISE, Ocean, SEA, SKY, TILE } from "../ocean";
 import { Fog } from "../fog";
 import { SCREENS } from "../script";
 import { SLAB_SEA, Slabs, type SkillSet } from "../slabs";
-import { clamp, damp, lerp, rng, ss } from "../util";
-import { f, G } from "./moon";
+import { clamp, damp, f, G, lerp, rng, ss } from "../util";
 
 const RAD = Math.PI / 180;
 /** Seconds of its past that still run over the sea. */

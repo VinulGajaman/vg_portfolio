@@ -11,7 +11,7 @@ vec3 face(vec3 v){ float l=dot(v,v); return l>1e-30?v/sqrt(l):vec3(0.,1.,0.); }
 vec3 airc(vec3 d){ float k=max(dot(d,uS)*.5+.5,0.); // By day, in the evening, at night: never without colour.
   vec3 low=mix(vec3(.066,.0125,.0050),vec3(.043,.0088,.0050),uDusk), high=mix(vec3(.52,.120,.030),vec3(.33,.064,.0165),uDusk);
   return (1.-.96*uNight)*(mix(low,high,pow(k,mix(3.4,5.,uDusk)))+vec3(1.10,.40,.125)*pow(k,mix(40.,70.,uDusk))*.55)+uNight*(vec3(.0085,.0021,.0013)+vec3(.062,.0135,.0036)*pow(k,6.)); }
-vec3 airy(vec3 c,vec3 d,float t){ float k=1.-exp(-t*uDens); return mix(c,airc(d),k*k*(3.-2.*k)); }
+vec3 airy(vec3 c,vec3 d,float t){ float k=1.-exp(-t*uDens); return clamp(mix(c,airc(d),k*k*(3.-2.*k)),0.,60.); }
 `;
 
 /** The sky is a light box: sheet behind sheet, each with a larger opening, and the light behind the last one. */
@@ -34,7 +34,7 @@ vec3 box(vec3 d,out float open){
   // The sun goes down red.
   c+=open*smoothstep(.070,.062,l)*vec3(8.,1.35,.22)*uNight*(1.-uNight);
   // The night is black paper again, with pinholes in it.
-  if(uNight>.02){ for(int i=0;i<2;i++){ float g=i==0?26.:58.; vec2 u=p*g, k=floor(u); vec3 h=fract(sin(vec3(dot(k,vec2(127.1,311.7)),dot(k,vec2(269.5,183.3)),dot(k,vec2(419.2,371.9))))*43758.5453); float lane=exp(-pow(p.y*1.1-p.x*.55-.75,2.)*5.); if(h.z<(i==0?.30:.16+.45*lane)){ float w=max(fwidth(u.x),fwidth(u.y))+1e-4; float a=length(fract(u)-.25-.5*h.xy); float size=(i==0?.030:.034)*(.6+h.y); c+=vec3(1.,.52,.26)*uNight*uNight*exp(-pow(a/max(size,w*.75),2.))*min(1.,size*size/(w*w*.56))*(.7+.3*sin(uTime*(1.+2.*h.x)+h.y*40.))*(i==0?1.5:.9); } } }
+  if(uNight>.02){ for(int i=0;i<2;i++){ float g=i==0?26.:58.; vec2 u=p*g, k=floor(u); vec3 h=fract(sin(vec3(dot(k,vec2(127.1,311.7)),dot(k,vec2(269.5,183.3)),dot(k,vec2(419.2,371.9))))*43758.5453); float side=p.y*1.1-p.x*.55-.75, lane=exp(-side*side*5.); if(h.z<(i==0?.30:.16+.45*lane)){ float w=max(fwidth(u.x),fwidth(u.y))+1e-4; float a=length(fract(u)-.25-.5*h.xy); float size=(i==0?.030:.034)*(.6+h.y); c+=vec3(1.,.52,.26)*uNight*uNight*exp(-pow(a/max(size,w*.75),2.))*min(1.,size*size/(w*w*.56))*(.7+.3*sin(uTime*(1.+2.*h.x)+h.y*40.))*(i==0?1.5:.9); } } }
   return c; }
 `;
 

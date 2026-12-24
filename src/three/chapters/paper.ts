@@ -232,7 +232,7 @@ export class Paper implements Chapter {
       fragmentShader: `varying vec3 vP,vL; varying vec4 vS; uniform float uCut,uShown,uOpen; ${SHADE(low)}${VOID2}${PIECE}
       void main(){ vec3 V=vP-uEye; float t=length(V); V/=t; vec3 n=face(cross(dFdx(vP),dFdy(vP))); if(dot(n,V)>0.) n=-n; float top=step(0.,n.y);
         // Cut: the edge lets the light by, then the strips come apart.
-        float w=(1.-abs(vS.y))*vS.z; float run=smoothstep(0.,1.6,uCut-(vS.x+${f(-START + 22)})); float ring=1.-step(9.,vS.w); if(uOpen>.001&&ring>.5&&w<.016*uOpen) discard; float cap=step(15.,vS.w); if(cap>.5&&uOpen>.02) discard;
+        float w=max((1.-abs(vS.y))*vS.z,0.); float run=smoothstep(0.,1.6,uCut-(vS.x+${f(-START + 22)})); float ring=1.-step(9.,vS.w); if(uOpen>.001&&ring>.5&&w<.016*uOpen) discard; float cap=step(15.,vS.w); if(cap>.5&&uOpen>.02) discard;
         vec3 c=paper(vP,n,vL.xz*1.35,mix(vec3(.62,.36,.22),vec3(.030,.0205,.0165),top),mix(.10,.0,top),1.,.35,t);
         float px=t*.0011; c+=top*vec3(.055,.0165,.0070)*pow(1.-max(dot(n,-V),0.),3.);
         c+=ring*run*vec3(1.,.36,.085)*(exp(-w/(.012+px))*2.6+exp(-w*9.)*.10*(1.+uOpen));
@@ -265,12 +265,12 @@ export class Paper implements Chapter {
       uniforms: u, side: DoubleSide, blending: NoBlending,
       vertexShader: `varying vec3 vP,vB; varying vec2 vU; varying float vO,vK; flat varying vec3 vF; ${FOLD} void main(){ float k; vec3 p=fold(k); vP=p; vU=position.xz; vO=aMore.x; vK=min(k,1.); vF=aEdge.xyz; float c=floor(aMore.w*2.55+.5); vB=vec3(1.-min(c,1.),1.-abs(c-1.),max(c-1.,0.)); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
       fragmentShader: `varying vec3 vP,vB; varying vec2 vU; varying float vO,vK; flat varying vec3 vF; ${SHADE(low)}${FALL}
-      void main(){ vec3 V=vP-uEye; float t=length(V); V/=t; vec3 n=face(cross(dFdx(vP),dFdy(vP))); if(dot(n,V)>0.) n=-n; float ao=mix(1.,vO*vO*1.25+.12,vK);
+      void main(){ vec3 V=vP-uEye; float t=length(V); V/=t; vec3 n=face(cross(dFdx(vP),dFdy(vP))); if(dot(n,V)>0.) n=-n; float kk=clamp(vK,0.,1.), oo=clamp(vO,0.,1.); vec3 bb=clamp(vB,0.,1.); float ao=mix(1.,oo*oo*1.25+.12,kk);
         // The folds themselves: the coat of the paper is worn there.
-        vec3 g=vB/max(fwidth(vB),vec3(1e-5)); vec3 l=exp(-pow(vB*vec3(14.),vec3(2.)))*vF; float near=exp(-t*.02); float crease=max(l.x,max(l.y,l.z))*vK; vec3 h=exp(-g*g*.6)*vF; float line1=max(h.x,max(h.y,h.z))*vK;
-        vec3 al=vec3(.80,.665,.545)*(1.-.10*crease*near); vec3 c=paper(vP,n,vU,al,.62,ao,.10+.12*vK,t); c+=al*fall(vP.xz)*max(n.y,0.); c*=1.+line1*.22*near;
+        vec3 g=bb/max(fwidth(vB),vec3(1e-5)); vec3 l=exp(-bb*bb*196.)*vF; float near=exp(-t*.02); float crease=max(l.x,max(l.y,l.z))*kk; vec3 h=exp(-g*g*.6)*vF; float line1=max(h.x,max(h.y,h.z))*kk;
+        vec3 al=vec3(.80,.665,.545)*(1.-.10*crease*near); vec3 c=paper(vP,n,vU,al,.62,ao,.10+.12*kk,t); c+=al*fall(vP.xz)*max(n.y,0.); c*=1.+line1*.22*near;
         // Before it folds, the sheet only shows where it will: the pattern of its creases.
-        vec3 z=exp(-g*g*.35)*vF; c*=1.-(1.-vK)*.24*smoothstep(.3,.75,max(z.x,max(z.y,z.z)))*exp(-t*.006); gl_FragColor=vec4(airy(c,V,t),t); }`,
+        vec3 z=exp(-g*g*.35)*vF; c*=1.-(1.-kk)*.24*smoothstep(.3,.75,max(z.x,max(z.y,z.z)))*exp(-t*.006); gl_FragColor=vec4(airy(c,V,t),t); }`,
     });
     this.land = add(new Mesh(land(low), ground)) as Mesh;
     // The sheet has no end.
@@ -308,7 +308,7 @@ export class Paper implements Chapter {
         float a=hole(u,e); float m=fwidth(a)+.02; float open=smoothstep(.5-m,.5+m,a);
         vec3 n=face(cross(dFdx(vP),dFdy(vP))); if(dot(n,V)>0.) n=-n; vec3 c=paper(vP,n,u*uWide*.55,vec3(.46,.27,.17)*uPale,.085,1.,.06,t);
         // The sun stands behind the sheet, and shows through it as a soft spot.
-        float k=max(dot(V,uS),0.); c+=vec3(1.,.30,.075)*(pow(k,70.)*.16+pow(k,900.)*.8)*(.7+.5*texture2D(tFib,u*vec2(9.,5.)).b); c*=1.-.28*exp(-min(vZig,1.-vZig)*26.); c+=vec3(1.,.55,.28)*exp(-torn*160.)*.55;
+        float k=max(dot(V,uS),0.); c+=vec3(1.,.30,.075)*(pow(k,70.)*.16+pow(k,900.)*.8)*(.7+.5*texture2D(tFib,u*vec2(9.,5.)).b); float zz=clamp(vZig,0.,1.); c*=1.-.28*exp(-min(zz,1.-zz)*26.); c+=vec3(1.,.55,.28)*exp(-torn*160.)*.55;
         float halo=texture2D(tT,u,4.5).r*uWrite; c+=vec3(1.,.27,.055)*halo*halo*.16*(1.-open); c+=vec3(1.,.42,.11)*e*texture2D(tT,u,1.).r*5.;
         c+=vec3(1.,.20,.030)*uSelf*(.10+.16*exp(-(1.-u.y)*2.)+.5*halo*halo); c=airy(c,V,t*.45); vec3 l=mix(vec3(1.75,1.10,.70),vec3(3.6,1.95,1.02),pow(k,20.)); c=mix(c,l,open); gl_FragColor=vec4(c,t); }`,
     });

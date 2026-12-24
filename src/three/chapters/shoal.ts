@@ -13,11 +13,10 @@ import {
 } from "three";
 import type { Chapter, Ctx } from "../types";
 import { Fullscreen } from "../post";
-import { clamp, damp, flipAngle, lerp, rng, ss } from "../util";
+import { clamp, damp, f, flipAngle, lerp, rng, ss } from "../util";
 import { air, NOISE, Ocean, SEA, SKY, TILE } from "../ocean";
 import { LIQUID, type Liquid, SHADOW, VIEW } from "../liquid";
-import { f } from "./moon";
-import { POSE } from "./whale";
+import { POSE } from "../humpback";
 
 const RAD = Math.PI / 180;
 const DEEP = -9;

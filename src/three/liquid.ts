@@ -5,9 +5,8 @@
  */
 import { Matrix3, Matrix4, Quaternion, Texture, Vector3, Vector4 } from "three";
 import { TILE, type Ocean } from "./ocean";
-import { f } from "./chapters/moon";
 import { TONE } from "./post";
-import { clamp, damp, lerp, ss } from "./util";
+import { clamp, damp, f, lerp, ss } from "./util";
 
 /** Radius of the resting ball. */
 export const BALL = 3.6;
@@ -63,18 +62,24 @@ vec2 page(vec3 p){ vec3 o=p-uTo; return vec2(dot(o,uTx),dot(o,uTy))/uText.x+.5; 
 float calm(vec3 p){ if(dot(p-uTo,uTz)<-2.6) return 1.; vec2 u=abs(page(p)-.5); return mix(1.,smoothstep(.40,.56,max(u.x,u.y)),smoothstep(0.,.55,uText.y)); }
 /* Spikes stand on a hexagonal lattice and point along the field, at the magnet M. m: height, width of the field, distance, pitch. */
 float beyond=0.; // metres to where the first of them could stand
+vec2 tall=vec2(0.), close=vec2(0.); // height of the spikes and of the needles here, and how near their axis is: 0 between them, 1 on it
 float spikes(vec3 p,float b0,vec3 M,vec3 X,vec3 Y,vec3 Z,vec4 m,float reach){
-  beyond=m.x<.004?9.:0.; if(m.x<.004) return 0.; vec3 v=p-M; float k=-dot(v,Z); if(k<.1) return 0.; vec2 u=vec2(dot(v,X),dot(v,Y))*m.z/k/m.w; beyond=(length(u)*m.w-2.3*m.y)*k/m.z*.6; if(beyond>0.) return 0.;
+  tall.x=close.x=0.; beyond=m.x<.004?9.:0.; if(m.x<.004) return 0.; vec3 v=p-M; float k=-dot(v,Z); if(k<.1) return 0.; vec2 u=vec2(dot(v,X),dot(v,Y))*m.z/k/m.w; beyond=(length(u)*m.w-2.3*m.y)*k/m.z*.6; if(beyond>0.) return 0.;
   vec2 A=mod(u,vec2(1.,1.732))-vec2(.5,.866), B=mod(u-vec2(.5,.866),vec2(1.,1.732))-vec2(.5,.866); vec2 g=dot(A,A)<dot(B,B)?A:B; vec2 c=(u-g)*m.w;
   /* Only where the field leaves the skin: along it nothing rises. */
   vec3 o=normalize(M-p); float up=(body(p+o*.25)-b0)*4.;
-  float s=smoothstep(.42,.86,up)*exp(-dot(c,c)/(m.y*m.y))*(1.-smoothstep(m.z+reach*.35,m.z+reach,k)); float t=max(1.-sqrt(dot(g,g)+.0008)/.56,0.); return s*t<=0.?0.:m.x*s*t*t*(.45+.55*t)*calm(p-o*b0/max(up,.4));
+  float s=smoothstep(.42,.86,up)*exp(-dot(c,c)/(m.y*m.y))*(1.-smoothstep(m.z+reach*.35,m.z+reach,k)); float t=max(1.-sqrt(dot(g,g)+.0008)/.56,0.); s*=m.x*calm(p-o*b0/max(up,.4)); tall.x=s; close.x=t; return s*t*t*(.45+.55*t);
 }
 /* The magnet inside the ball: needles stand straight out all round, the lattice wrapped over it from the pole uWz. */
 float needles(vec3 p){
-  if(uAll.x<.004) return 0.; vec3 v=normalize(p-uC); float c0=dot(v,uWz), a=acos(clamp(c0,-1.,1.)); vec2 h=vec2(dot(v,uWx),dot(v,uWy)); vec2 u=h/max(length(h),1e-4)*a*${f(BALL)}/uAll.w;
+  tall.y=close.y=0.; if(uAll.x<.004) return 0.; vec3 v=normalize(p-uC); float c0=dot(v,uWz), a=acos(clamp(c0,-1.,1.)); vec2 h=vec2(dot(v,uWx),dot(v,uWy)); vec2 u=h/max(length(h),1e-4)*a*${f(BALL)}/uAll.w;
   vec2 A=mod(u,vec2(1.,1.732))-vec2(.5,.866), B=mod(u-vec2(.5,.866),vec2(1.,1.732))-vec2(.5,.866); vec2 g=dot(A,A)<dot(B,B)?A:B; vec2 c=u-g; float r=fract(sin(dot(floor(c*vec2(2.,1.1547)+.5),vec2(12.9898,78.233)))*43758.5453);
-  float t=max(1.-sqrt(dot(g,g)+.0008)/.56,0.); return uAll.x*(.78+.22*sin(uTime*1.3+r*6.28))*(1.-smoothstep(1.9,2.5,a))*t*t*(.45+.55*t)*calm(uC+v*${f(BALL)});
+  float t=max(1.-sqrt(dot(g,g)+.0008)/.56,0.), s=uAll.x*(.78+.22*sin(uTime*1.3+r*6.28))*(1.-smoothstep(1.9,2.5,a))*calm(uC+v*${f(BALL)}); tall.y=s; close.y=t; return s*t*t*(.45+.55*t);
+}
+/* How far one may go from here, g over the skin, without stepping over a tip: as far as the flanks allow that can be reached
+   with that step, not the steepest there is. Over smooth skin that is five times as far. */
+float stride(float g){
+  vec2 w=.56*vec2(uMag.w,uAll.w), most=vec2(uMag.x,uAll.x); float l=g*.9; vec2 t=min(close+l/w,1.), a=min(tall*1.05+most*min(l*.45+.005,1.),most), k=a*t*(.9+1.65*t)/w; return min(l,g*.92/(1.+max(k.x,k.y)));
 }
 /* First the skin goes calm, then the names come. */
 float shown(){ return smoothstep(.45,1.,uText.y); }
@@ -114,7 +119,7 @@ vec3 lit(vec3 p,vec3 n,vec3 V,float t){
 /* The drop along a ray, with how much of the pixel it covers. */
 vec4 drop(vec3 d){
   dropT=1e5; vec3 o=uEye-uC; float B=uBound+${f(TALLEST)}, b=dot(o,d), h=b*b-dot(o,o)+B*B; if(h<0.) return vec4(0.); h=sqrt(h); float t=max(-b-h,.02), T=-b+h; if(uPool>.002&&d.y<0.) T=min(T,(uEye.y+.06)/-d.y); if(T<t) return vec4(0.);
-  float m=1e3, tm=t; bool hit=false; for(int i=0;i<${low ? 170 : 300};i++){ float far=body(uEye+d*t), top=max(uMag.x,uAll.x); if(far>top+.25){ t+=(far-top)*.95; if(t>T) break; continue; } beyond=9.; float g=skin(uEye+d*t,far), w=g/(uPx*t); if(w<m){ m=w; tm=t; } if(w<.35){ hit=true; break; } t+=max(max(g*uGait,uAll.x<.004?min(g*.95,beyond):0.),uPx*t*.3); if(t>T) break; }
+  float m=1e3, tm=t; bool hit=false; for(int i=0;i<${low ? 170 : 300};i++){ float far=body(uEye+d*t), top=max(uMag.x,uAll.x); if(far>top+.25){ t+=(far-top)*.95; if(t>T) break; continue; } beyond=9.; float g=skin(uEye+d*t,far), w=g/(uPx*t); if(w<m){ m=w; tm=t; } if(w<.35){ hit=true; break; } t+=max(max(${rest ? "g*uGait" : "max(max(g*uGait,stride(g)),(far-top)*.95)"},uAll.x<.004?min(g*.95,beyond):0.),uPx*t*.3); if(t>T) break; }
   float a=hit?1.:clamp(1.2-m,0.,1.)*step(m,1.2); if(a<=0.) return vec4(0.); dropT=tm; vec3 p=uEye+d*tm; float e=max(.0035,uPx*tm*.75); vec2 k=vec2(1.,-1.);
   vec3 n=normalize(k.xyy*liquid(p+k.xyy*e)+k.yyx*liquid(p+k.yyx*e)+k.yxy*liquid(p+k.yxy*e)+k.xxx*liquid(p+k.xxx*e)); n=normalize(n-d*max(dot(n,d)+.01,0.)); return vec4(lit(p,n,d,tm),a);
 }

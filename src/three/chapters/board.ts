@@ -3,6 +3,7 @@ import {
   BoxGeometry, CatmullRomCurve3, DirectionalLight, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Scene, Vector3, type Material, type Object3D,
 } from "three";
+import { sound } from "../sound";
 import type { Chapter, Ctx } from "../types";
 import { studio } from "../env";
 import { Air } from "../air";
@@ -71,6 +72,7 @@ export class Board implements Chapter {
           float nr=fract(gl.g*1.-uTime*.35); float nh=pow(nr,30.);
           float act=0.; float rim=0.; for(int i=0;i<5;i++){ vec2 d=abs(vWp.xz-uChip[i].xz)-uChip[i].y; float q=length(max(d,0.)); act+=uAct[i]*exp(-q*.55); rim+=uAct[i]*exp(-q*3.2); }
           totalEmissiveRadiance+=vec3(1.,.30,.045)*(hw*(.10+head*4.2*(.5+uPulse))+net*(nh*2.2+act*.55)+rim*.55);`);
+      sound(s);
     };
     const plane = new Mesh(new PlaneGeometry(W, H).rotateX(-Math.PI / 2), board);
     scene.add(plane);

@@ -36,6 +36,16 @@ async function quiet() {
   }
 }
 
+/** Graphics built into the processor, as in most laptops: a fraction of the speed of a real graphics card. */
+function weak() {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  if (!gl) return false;
+  const ext = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return /intel(?!.*\barc\b)|radeon(\(tm\))?( vega \d+)? graphics|swiftshader|llvmpipe|basic render/i.test(name);
+}
+
 type Beat = { el: HTMLElement; id: string; fill: [number, number] | null; from: number; to: number; top: number; height: number; shown: number; edge: number };
 
 export function JourneyCanvas() {
@@ -198,7 +208,7 @@ export function JourneyCanvas() {
     const ro = new ResizeObserver(onSize);
     ro.observe(document.body);
 
-    const low = window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 810 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
+    const low = window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 810 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 || weak();
     const start = async () => {
       if (dead) return;
       if (typeof WebGL2RenderingContext === "undefined") return off();

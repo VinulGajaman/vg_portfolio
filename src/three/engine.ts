@@ -10,6 +10,11 @@ import { clamp, damp, ss } from "./util";
 
 export type Slot = { id: string; chapter: Chapter; into: Handover; shift: number; top: number; height: number };
 
+/** Pixels per point that this machine can draw of one scene in time; `patience`: frames without a late one before more is tried. */
+type Fit = { dpr: number; patience: number };
+/** Milliseconds that a whole picture may take, so that the page and the browser have time left. */
+const ROOM = 12;
+
 export class Engine {
   readonly renderer: WebGLRenderer;
   readonly post: Post;
@@ -29,9 +34,10 @@ export class Engine {
   private sum = 0;
   private count = 0;
   private calm = 0;
-  private patience = 240;
   private least = 0.75;
-  private top = Infinity;
+  /** Every scene has its own: a light one stays sharp however heavy the others are. */
+  private fits = new Map<Chapter, Fit>();
+  private tried = 0;
   private end = 0;
   frames = 0;
 
@@ -46,7 +52,8 @@ export class Engine {
     this.post = new Post(low ? 2 : 4);
     this.maxDpr = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 1.75);
     this.dpr = this.maxDpr;
-    this.least = low ? 0.9 : 0.75;
+    // A soft picture that moves well beats a sharp one that sticks.
+    this.least = Math.min(this.maxDpr, low && window.innerWidth < 810 ? 0.75 : 0.6);
     this.view = Math.max(this.maxDpr, Math.min(window.devicePixelRatio || 1, 2));
     // Asking for errors makes the browser wait for the graphics card.
     this.renderer.debug.checkShaderErrors = window.location.search.includes("debug");
@@ -140,6 +147,50 @@ export class Engine {
     cam.setViewOffset(w, h, -w * 0.17 * s.shift * (1 - p), h * 0.17 * s.shift * p, w, h);
   }
 
+  private fit(s: Slot) {
+    const key = s.chapter.live ?? s.chapter;
+    let f = this.fits.get(key);
+    if (!f) this.fits.set(key, (f = { dpr: this.maxDpr, patience: 240 }));
+    return f;
+  }
+
+  private sharpen(dpr: number) {
+    this.dpr = dpr;
+    this.late = this.count = this.sum = this.calm = 0;
+    this.resize();
+  }
+
+  /** How long this machine takes for the picture that is set up now, the graphics card included; sets the sharpness of the scene by it. */
+  private try(s: Slot) {
+    const r = this.renderer;
+    const gl = r.getContext();
+    const px = new Uint8Array(4);
+    const { scene, camera } = s.chapter;
+    // Reading a pixel back waits for everything that was asked before.
+    const done = () => {
+      r.setRenderTarget(null);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return performance.now();
+    };
+    const begin = done();
+    let last = begin;
+    let ms = Infinity;
+    // Quick enough at once: done. Otherwise the graphics card may only have been dozing: it gets the time to wake up, and its best counts.
+    for (let i = 0; ms > ROOM && (i < 4 || last - begin < 150) && i < 24; i++) {
+      s.chapter.prerender?.();
+      r.setRenderTarget(s.chapter.flat ? this.post.flat : this.post.a);
+      r.clear();
+      r.render(scene, camera);
+      this.post.output(r, 0, 0, "fade", false, s.chapter.flat ? this.post.flat : this.post.a);
+      const now = done();
+      ms = Math.min(ms, now - last);
+      last = now;
+    }
+    this.tried += last - begin;
+    const f = this.fit(s);
+    if (ms > ROOM) f.dpr = Math.min(f.dpr, Math.max(this.least, this.maxDpr * Math.sqrt(ROOM / ms)));
+  }
+
   private progress(s: Slot, y: number, vh: number) {
     return toStory(s.id, clamp((y + vh - s.top) / (s.height + vh)));
   }
@@ -175,6 +226,11 @@ export class Engine {
     const b = intro ? this.slots[0] : mix > 0 ? next : null;
     const seen = new Set<Slot>();
     this.renderer.info.reset();
+    // Sharpness changes only where one scene gives way to another.
+    const fits = [a, b].flatMap((s) => (s ? [this.fit(s)] : []));
+    const dpr = Math.min(...fits.map((f) => f.dpr));
+    if (Math.abs(dpr - this.dpr) > 0.04) this.sharpen(dpr);
+    const to = (s: Slot | null) => (s?.chapter.flat ? this.post.flat : s === a ? this.post.a : this.post.b);
     for (const s of [a, b]) {
       if (!s) continue;
       seen.add(s);
@@ -184,7 +240,7 @@ export class Engine {
       s.chapter.camera.updateProjectionMatrix();
       s.chapter.camera.updateMatrixWorld();
       s.chapter.prerender?.();
-      this.renderer.setRenderTarget(s === a ? this.post.a : this.post.b);
+      this.renderer.setRenderTarget(to(s));
       this.renderer.setClearColor(0, 1);
       this.renderer.clear();
       this.renderer.render(s.chapter.scene, s.chapter.camera);
@@ -196,19 +252,19 @@ export class Engine {
     const open = this.slots[this.slots.length - 1] === (b ?? a) ? 1 - (b ? mix : 1) : ss(0, 0.8, (scrollY - this.slots[0].top) / vh);
     GRADE.uExposure.value = 1 + 0.32 * open;
     GRADE.uLift.value = 0.2 * open;
-    this.post.output(this.renderer, this.time, cut ? 1 : mix, b?.into ?? "fade", intro);
+    this.post.output(this.renderer, this.time, cut ? 1 : mix, b?.into ?? "fade", intro, to(a), to(b));
     const only = seen.size === 1 ? (a ?? b)!.chapter : null;
     if (only?.overlay?.visible) {
       this.renderer.setRenderTarget(null);
       this.renderer.render(only.overlay, only.camera);
     }
     p.moved = false;
-    this.adapt(dt);
+    this.adapt(dt, fits);
     return true;
   }
 
   /** Lower the resolution as soon as frames are late (within half a second), raise it slowly when there is room. */
-  private adapt(dt: number) {
+  private adapt(dt: number, fits: Fit[]) {
     if (dt > 0.25) return;
     // One long frame is a hitch, not a slow machine: only a run of late frames counts.
     if (dt > 1 / 48) {
@@ -217,25 +273,27 @@ export class Engine {
     }
     this.count++;
     this.calm = dt < 1 / 55 ? this.calm + 1 : 0;
-    if (this.count >= 24) {
+    // Far too slow: at once.
+    if (this.count >= (this.sum > 0.35 ? 8 : 24)) {
       const mean = this.sum / Math.max(1, this.late);
       const behind = this.late > this.count * 0.7;
       this.late = this.count = this.sum = 0;
       if (behind && this.dpr > this.least) {
-        this.top = this.dpr = Math.max(this.least, this.dpr * clamp(Math.sqrt(0.0155 / mean), 0.7, 0.92));
-        // It has just been tried: longer until the next time.
-        this.patience = Math.min(4800, this.patience * 2);
-        this.calm = 0;
-        this.resize();
+        const dpr = Math.max(this.least, this.dpr * clamp(Math.sqrt(0.0155 / mean), 0.7, 0.92));
+        for (const f of fits) {
+          f.dpr = Math.min(f.dpr, dpr);
+          // It has just been tried: longer until the next time.
+          f.patience = Math.min(4800, f.patience * 2);
+        }
+        this.sharpen(dpr);
         return;
       }
     }
     // What was too much once is tried again only after a long quiet stretch.
-    if (this.calm > this.patience && this.top < this.maxDpr) {
-      this.top = Math.min(this.maxDpr, this.dpr * 1.12);
-      this.dpr = this.top;
-      this.calm = 0;
-      this.resize();
+    const [f] = fits;
+    if (fits.length === 1 && this.calm > f.patience && f.dpr < this.maxDpr) {
+      f.dpr = Math.min(this.maxDpr, f.dpr * 1.12);
+      this.sharpen(f.dpr);
     }
   }
 
@@ -271,6 +329,9 @@ export class Engine {
         r.setClearColor(0, 1);
         r.clear();
         r.render(scene, camera);
+        await rest();
+        // Never more than two seconds and a half of trying altogether.
+        if (this.tried < 2500) this.try(s);
         await rest();
       }
       culled.forEach((o) => (o.frustumCulled = true));

@@ -1,4 +1,5 @@
 /** Builds the whole journey. Loaded lazily (own chunk): three.js never touches the first paint. */
+import "./sound";
 import { Color, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { skillGroups } from "@/content/stack";
@@ -6,8 +7,7 @@ import { projects } from "@/content/projects";
 import { journeyLoad } from "@/lib/journey-load";
 import { Engine, type Slot } from "./engine";
 import { Sea } from "./chapters/sea";
-import { Moon } from "./chapters/moon";
-import { Whale, loadWhale } from "./chapters/whale";
+import { loadWhale } from "./humpback";
 import { Shoal } from "./chapters/shoal";
 import { Ocean } from "./ocean";
 import { aboutScene } from "./about-scene";
@@ -15,10 +15,6 @@ import { loadGiant } from "./chapters/giant";
 import { Tale } from "./chapters/tale";
 import { Liquid } from "./liquid";
 import { BlackDrop } from "./chapters/blackdrop";
-import { Board } from "./chapters/board";
-import { Silk } from "./chapters/silk";
-import { Meteor, loadMeteor } from "./chapters/meteor";
-import { Flight } from "./chapters/flight";
 import { Paper } from "./chapters/paper";
 import { expertiseScene } from "./expertise-scene";
 import { Cradle } from "./chapters/cradle";
@@ -63,6 +59,16 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   const expert = expertiseScene();
   const fall = expert === "meteor" || expert === "flight" ? fetch(`/models/meteor${s}.bin`) : null;
   fall?.catch(() => undefined);
+  // Scenes that only the address asks for: their code is fetched only then.
+  const extra = {
+    moon: about === "moon" ? import("./chapters/moon") : null,
+    whale: about === "whale" ? import("./chapters/whale") : null,
+    board: expert === "board" ? import("./chapters/board") : null,
+    silk: expert === "silk" ? import("./chapters/silk") : null,
+    meteor: fall ? import("./chapters/meteor") : null,
+    flight: expert === "flight" ? import("./chapters/flight") : null,
+  };
+  Object.values(extra).forEach((e) => e?.catch(() => undefined));
   const bodies = [about !== "moon" ? fetch(`/models/whale${s}.bin`) : null, fetch(`/models/giant${s}.bin`)] as const;
   const files =   Promise.all([
     load("rock_c", true, true),
@@ -142,7 +148,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   const whale = bodies[0] ? await loadWhale(bodies[0]) : null;
   await breathe();
-  const moon = about === "moon" ? new Moon(ctx) : about === "shoal" ? new Shoal(ctx, ocean, whale!, liquid) : new Whale(ctx, whale!);
+  const moon = extra.moon ? new (await extra.moon).Moon(ctx) : extra.whale ? new (await extra.whale).Whale(ctx, whale!) : new Shoal(ctx, ocean, whale!, liquid);
   await breathe();
   // Tech Stack. The former scene, glass blocks under water, is in chapters/tank.ts: new Tank(ctx, names), into "flip", shift 1.15,
   // with SCREENS.stack 3 and LENGTH.stack 2.6 in script.ts.
@@ -165,13 +171,17 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   if (expert === "flight") lengthen(FLIGHT);
   if (expert === "paper") lengthen(PAPER);
   for (const k of ["silk", "meteor", "flight", "paper"]) document.documentElement.classList.toggle(k, expert === k);
-  const model2 = fall ? await loadMeteor(fall, breathe) : null;
+  const model2 = fall ? await (await extra.meteor!).loadMeteor(fall, breathe) : null;
   await breathe();
-  const board = expert === "paper" ? new Paper(ctx, stack) : model2 ? (expert === "flight" ? new Flight(ctx, ocean, model2) : new Meteor(ctx, model2)) : expert === "silk" ? new Silk(ctx) : new Board(ctx, root(pcb), materials);
+  const board = extra.flight ? new (await extra.flight).Flight(ctx, ocean, model2!)
+    : extra.meteor ? new (await extra.meteor).Meteor(ctx, model2!)
+    : extra.silk ? new (await extra.silk).Silk(ctx)
+    : extra.board ? new (await extra.board).Board(ctx, root(pcb), materials)
+    : new Paper(ctx, stack);
   await breathe();
   make(board);
   const newton = new Cradle(ctx, root(cradle), materials);
-  if (board instanceof Meteor || board instanceof Flight || board instanceof Paper) board.next = newton;
+  if ("next" in board) board.next = newton;
   await breathe();
   make(newton);
   const safe = new Vault(ctx, root(vault), materials, FEATURED.map((s) => projects.find((p) => p.slug === s)!.index));

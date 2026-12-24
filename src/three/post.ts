@@ -120,6 +120,8 @@ const LEVELS = 5;
 export class Post {
   readonly a: WebGLRenderTarget;
   readonly b: WebGLRenderTarget;
+  /** Instead of either, for a chapter that needs no smoothing of edges. */
+  readonly flat: WebGLRenderTarget;
   private mixed: WebGLRenderTarget;
   private chain: WebGLRenderTarget[] = [];
   readonly fs = new Fullscreen();
@@ -131,6 +133,7 @@ export class Post {
       new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: s, depthBuffer: depth, minFilter: LinearFilter, magFilter: LinearFilter });
     this.a = rt(samples, true);
     this.b = rt(samples, true);
+    this.flat = rt();
     this.mixed = rt();
     for (let i = 0; i < LEVELS; i++) this.chain.push(rt());
     this.mMix = mat(MIX, {
@@ -158,16 +161,19 @@ export class Post {
     this.mFinal.uniforms.uSize.value.set(w, h, larger ? 1 : 0);
     this.a.setSize(w, h);
     this.b.setSize(w, h);
+    this.flat.setSize(w, h);
     this.mixed.setSize(w, h);
     this.chain.forEach((c, i) => c.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
     this.mMix.uniforms.uAspect.value = this.mFinal.uniforms.uAspect.value = w / h;
   }
 
   /** `mix` 0 = only A, 1 = only B. `emptyA`: A is the DOM behind the canvas. */
-  output(r: WebGLRenderer, time: number, mix: number, type: Handover, emptyA: boolean) {
-    let src = mix >= 1 ? this.b.texture : this.a.texture;
+  output(r: WebGLRenderer, time: number, mix: number, type: Handover, emptyA: boolean, a = this.a, b = this.b) {
+    let src = mix >= 1 ? b.texture : a.texture;
     if (mix > 0 && mix < 1) {
       const u = this.mMix.uniforms;
+      u.tA.value = a.texture;
+      u.tB.value = b.texture;
       u.uMix.value = mix;
       u.uTime.value = time;
       u.uType.value = TYPES[type];
@@ -195,7 +201,7 @@ export class Post {
   }
 
   dispose() {
-    [this.a, this.b, this.mixed, ...this.chain].forEach((t) => t.dispose());
+    [this.a, this.b, this.flat, this.mixed, ...this.chain].forEach((t) => t.dispose());
     [this.mMix, this.mDown, this.mUp, this.mFinal].forEach((m) => m.dispose());
   }
 }

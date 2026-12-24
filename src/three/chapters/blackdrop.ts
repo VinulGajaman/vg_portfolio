@@ -36,6 +36,8 @@ export class BlackDrop implements Chapter {
   readonly camera = new PerspectiveCamera(38, 1, 0.06, 1200);
   readonly overlay = new Scene();
   readonly fov = 38;
+  /** One shader fills the whole picture: no edges of triangles to be smoothed. */
+  readonly flat = true;
   held = false;
   /** Followed scroll position, in sixths. */
   q = 0;

@@ -10,8 +10,7 @@ import {
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { displayFont } from "./env";
 import { Fullscreen } from "./post";
-import { clamp, damp, lerp, rng, ss } from "./util";
-import { f } from "./chapters/moon";
+import { clamp, damp, f, lerp, rng, ss } from "./util";
 
 export type SkillSet = { label: string; items: string[] };
 

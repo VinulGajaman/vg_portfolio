@@ -3,6 +3,7 @@ import {
   CanvasTexture, CircleGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Quaternion,
   Scene, TorusGeometry, Vector3, type IUniform, type Material, type Object3D,
 } from "three";
+import { sound } from "../sound";
 import type { Chapter, Ctx } from "../types";
 import { Ripples } from "../ripples";
 import { displayFont, studio } from "../env";
@@ -126,6 +127,7 @@ export class Vault implements Chapter {
             float lip=exp(-max(0.,rr-hole)*7.)*step(.001,uHole); g+=normalize(vP+1e-4)*lip*1.7;
             normal=normalize((viewMatrix*vec4(normalize(vec3(-g,1.)),0.)).xyz);`)
           .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.27,.03)*exp(-max(0.,rr-uHole)*9.)*step(.001,uHole)*1.6;");
+        sound(s);
       };
       const mesh = new Mesh(geo, mm);
       mesh.position.z = GATES[i];

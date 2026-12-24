@@ -4,7 +4,7 @@
  * both is the same: the open sea, seen level.
  */
 import type { SkillSet } from "../slabs";
-import { DROP_PART, fromStory, LENGTH, SCREENS } from "../script";
+import { DROP_PART, fromStory, LENGTH, SCREENS, toStory } from "../script";
 import type { Ocean } from "../ocean";
 import type { Chapter, Ctx } from "../types";
 import { damp, ss } from "../util";
@@ -23,6 +23,8 @@ export class Tale implements Chapter {
   readonly drop: BlackDrop;
   readonly giant: Giant;
   readonly parts: Chapter[];
+  /** The needles, the names on the nine, the ring, and the giant close by. */
+  readonly shots = [2.35, 4.8, 6.3, 10.5, 12.4].map((x) => toStory("stack", x / (LENGTH.stack + 1)));
   /** Screens scrolled, followed softly; and which part is on. */
   at = 0;
   on: "drop" | "giant" = "drop";
@@ -39,6 +41,12 @@ export class Tale implements Chapter {
   }
   get scene() {
     return this.now.scene;
+  }
+  get live() {
+    return this.now;
+  }
+  get flat() {
+    return this.on === "drop";
   }
   /** The sharp names of the drop. */
   get overlay() {

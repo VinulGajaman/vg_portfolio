@@ -7,6 +7,7 @@ import {
   FogExp2, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight, 
   Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderTarget, type Object3D,
 } from "three";
+import { sound } from "../sound";
 import type { Chapter, Ctx } from "../types";
 import { Spray } from "../spray";
 import { PlanarMirror } from "../mirror";
@@ -172,6 +173,7 @@ export class Sea {
           float pulse=pow(.5+.5*sin((co.g*2.-uTime*.55)*6.2831),12.);
           totalEmissiveRadiance+=vec3(1.,.26,.03)*line*(.10+uGlow*3.4+pulse*1.5+near*4.5);
           float vein=smoothstep(.62,.9,fbm(vMapUv*5.)); totalEmissiveRadiance+=vInfo.r*uHeat*(vec3(1.,.2,.02)*vein*7.+vec3(.5,.06,.005)*.35);`);
+      sound(s);
     };
     this.batch = new BatchedMesh(parts.length, nv, ni, this.stone);
     this.batch.sortObjects = false;

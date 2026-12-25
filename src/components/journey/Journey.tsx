@@ -1,6 +1,5 @@
 /** The journey's copy, chapter by chapter. Every word comes from src/content. */
 import { Fragment } from "react";
-import Contact from "@/components/sections/Contact";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
 import { TransitionLink } from "@/components/motion/TransitionLink";
@@ -14,7 +13,8 @@ import { experience, roles } from "@/content/experience";
 import { CINEMA, CLOSING, ENDING, FILM as STRIP, DRIVE, FLIGHT, LENGTH, named, OPENING, PAPER, PERIODS, ROAD, SEASONS, untale } from "@/three/script";
 import { AboutHint } from "./AboutHint";
 import { JourneyCanvas } from "./JourneyCanvas";
-import { Beat, Stage } from "./Stage";
+import { Ending } from "./Ending";
+import { Beat, Letters, Stage } from "./Stage";
 
 const List = ({ items }: { items: string[] }) => (
   <ul className="mt-5 flex flex-col gap-2">
@@ -52,30 +52,6 @@ const reel = (a: number, b: number, c = a, d = b) => ({ from: a / (CINEMA + 1), 
 const turn = (a: number, b: number) => [untale(a), untale(b), 0.12].map((s) => (s / (SEASONS + 1)).toFixed(4)).join(",");
 /** While its letters come, and while they go. */
 const risen = ([a, b]: [number, number]) => [untale(a) + 0.02, untale(a) + 0.6, untale(b) - 0.34, untale(b)].map((s) => (s / (SEASONS + 1)).toFixed(4)).join(",");
-/** Every letter on its own: how it comes and goes is the season's business (globals.css). */
-const Letters = ({ text }: { text: string }) => {
-  let i = 0;
-  return (
-    <>
-      <span className="sr-only">{text}</span>
-      <span aria-hidden className="letters" style={{ ["--n" as string]: text.length }}>
-        {text.split(" ").map((w, k) => (
-          <Fragment key={k}>
-            {k > 0 && " "}
-            <span className="whitespace-nowrap">
-              {[...w].map((c, j) => (
-                <span key={j} className="letter" style={{ ["--i" as string]: i++ }}>
-                  {c}
-                </span>
-              ))}
-            </span>
-          </Fragment>
-        ))}
-      </span>
-    </>
-  );
-};
-
 /** What the hand can do there, and while which words are lit one after the other. */
 const HINTS: [number, number][] = [[1.75, 3.1], [4.35, 5.75]];
 const say = ([a, b]: [number, number]) => [a + 0.2, a + (b - a) * 0.68].map((s) => (s / (DRIVE + 1)).toFixed(4)).join(",");
@@ -268,7 +244,7 @@ export function Journey() {
         ))}
       </Stage>
 
-      <Contact overlay />
+      <Ending />
     </>
   );
 }

@@ -104,6 +104,7 @@ export function rock(u: U, low: boolean) {
       float lies=smoothstep(.34,.60,m.y*.7+N.y*.35+(vn(vP.xz*.9+vP.y*.6)-.5)*.35-(1.-uSnow)*1.35)*smoothstep(-52.,-20.,vP.y+n1*12.); vec3 snow=vec3(.64,.67,.73); al=mix(al,snow,lies); m=normalize(mix(m,normalize(N+(vec3(vn(vP.xz*1.6),1.,vn(vP.zx*1.6+4.))-vec3(.5,0.,.5))*.28),lies*.85));
       float s=mix(1.,sunny(vP+N*.05,.0010,2.6,h21(gl_FragCoord.xy)*6.28),uAloft); float dl=max(dot(m,uS),0.); float ao=(.55+.55*g)*mix(1.,.42,exp(-max(q-.9,0.)*.85)*soil)*mix(1.,.62,smoothstep(9.,3.,q)*max(uBloom*.7,uGreen)*soil);
       vec3 low1=heaven(normalize(m+vec3(0.,.55,0.)))*1.05+haze(m)*.9+vec3(1.9,.68,.24)*dl*.5; vec3 c=al*mix(low1,round2(m)*ao*mix(2.3,1.3,max(soil,lies))+uSunL*dl*s*.92*(1.-.6*lies*(1.-soil)),uAloft); c+=snow*lies*uSunL*s*uAloft*.075; float sp=step(.997,h21(floor(vP.xz*240.)))*smoothstep(11.,3.,t); c+=uSunL*sp*lies*s*uAloft*.8;
+      c+=al*lamps4(vP,m)*ao;
       vec3 R=reflect(V,m); float F=pow(1.-max(dot(-V,m),0.),5.); c+=mix(haze(R),dome(R),uAloft)*F*.08*ao;
       // Air between here and there, as thick as a morning is.
       c=mix(c,mix(haze(V),mix(uHor,uGnd,.35),uAloft),(1.-exp(-max(t-25.,0.)*.0016))*uAloft); gl_FragColor=vec4(c,t); }`,
@@ -148,7 +149,7 @@ export function grass(u: U, low: boolean) {
       vec3 p=iA.xyz+x*(position.x*${low ? ".0125" : ".0078"}*(1.-.35*t)+(k-1.)*.035)+vec3(0.,h*t,0.)+d*h*l+vec3(uWind.x,0.,uWind.y)*h*t*t*uWind.z*(.35+.55*g); vP=p; vN=normalize(vec3(0.,1.,0.)+d*.35-x*position.x*.4); vK=vec3(t,iB.y,iB.w); gl_Position=projectionMatrix*viewMatrix*vec4(p+uFoot,1.); }`,
     fragmentShader: `varying vec3 vP,vN,vK; ${COMMON}${YEAR} uniform float uSnow,uBloom,uGreen,uBurn;
     void main(){ vec3 V=vP+uFoot-uEye; float t=length(V); V/=t; vec3 m=normalize(vN); vec3 dry=mix(vec3(.150,.112,.060),vec3(.215,.165,.095),vK.y), fresh=mix(vec3(.062,.098,.026),vec3(.115,.150,.040),vK.y), old=mix(vec3(.230,.110,.034),vec3(.170,.070,.026),vK.y); vec3 al=mix(mix(dry,fresh,clamp(uBloom*.55+uGreen,0.,1.)),old,uBurn*.85)*(.45+.75*vK.x); al=mix(al,vec3(.80,.82,.86),uSnow*smoothstep(.25,.9,vK.x)*.8);
-      float s=sunny(vP+vec3(0.,.05,0.),.0012,2.6,h21(gl_FragCoord.xy)*6.28); float back=pow(max(dot(V,uS),0.),3.); float ao=mix(1.,.5,vK.z*max(uBloom*.7,uGreen))*(.35+.65*vK.x); vec3 c=al*(round2(m)*ao+uSunL*s*(max(dot(m,uS),0.)*.62+.14+back*1.3*vK.x)); gl_FragColor=vec4(mix(al*(heaven(m)+haze(V)*.6),c,uAloft),t); }`,
+      float s=sunny(vP+vec3(0.,.05,0.),.0012,2.6,h21(gl_FragCoord.xy)*6.28); float back=pow(max(dot(V,uS),0.),3.); float ao=mix(1.,.5,vK.z*max(uBloom*.7,uGreen))*(.35+.65*vK.x); vec3 c=al*(round2(m)*ao+uSunL*s*(max(dot(m,uS),0.)*.62+.14+back*1.3*vK.x)); gl_FragColor=vec4(mix(al*(heaven(m)+haze(V)*.6),c,uAloft)+al*lamps4(vP,m)*ao,t); }`,
   }));
   o.frustumCulled = false;
   return o;

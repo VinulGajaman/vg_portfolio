@@ -47,6 +47,11 @@ export function usePageTransition() {
   return useContext(PageTransitionContext);
 }
 
+/** A section can say which part must be on screen after a jump (the form): so far below its top. */
+const landing = (hash: string) => {
+  const land = hash ? document.querySelector<HTMLElement>(`${hash} [data-land]`) : null;
+  return land ? Math.max(0, land.offsetTop - 96) : 0;
+};
 const norm = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p) || "/";
 
 /** "Home" for "/", the project title for "/work/<slug>". */
@@ -156,8 +161,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       const samePath = norm(url.pathname) === norm(window.location.pathname);
       if (samePath) {
         // A section can say which part must be on screen after a jump (the form, on phones).
-        const land = url.hash ? document.querySelector<HTMLElement>(`${url.hash} [data-land]`) : null;
-        scrollToTarget(url.hash || 0, { offset: land ? Math.max(0, land.offsetTop - 96) : 0 });
+        scrollToTarget(url.hash || 0, { offset: landing(url.hash) });
         return;
       }
 
@@ -203,7 +207,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         resetIntro();
         await go();
         scrollToTarget(0, { immediate: true, force: true });
-        if (url.hash) scrollToTarget(url.hash, { immediate: true, force: true });
+        if (url.hash) scrollToTarget(url.hash, { immediate: true, force: true, offset: landing(url.hash) });
         await nextFrame();
         ScrollTrigger.refresh();
         await gsap

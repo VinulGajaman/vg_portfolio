@@ -197,6 +197,7 @@ export function tree(u: U, g: Grown, low: boolean): Tree {
       // Snow lies on whatever looks up, thicker on thick wood.
       float lies=smoothstep(.30,.62,m.y*.55+N.y*.55+(vn(vP.xz*4.7+vP.y*3.)-.5)*.5-(1.-uSnow)*1.5); float white=lies*uSnow; vec3 snow=vec3(.60,.63,.69); al=mix(al,snow,white); m=normalize(mix(m,N,white*.8));
       float s=mix(1.,sunny(vP+N*.035,.0009,2.2,h21(gl_FragCoord.xy)*6.28),uAloft); float dl=max(dot(m,uS),0.); vec3 c=al*(mix(heaven(normalize(m+vec3(0.,.35,0.)))*1.1+vec3(1.9,.68,.24)*dl*.6,round2(m)+uSunL*dl*s*.92,uAloft)*ao);
+      c+=al*lamps4(vP,m)*ao;
       // Snow lets light in: soft at the edge of the shade, and it sparkles.
       c+=snow*white*uSunL*s*uAloft*(.10+.10*pow(1.-dl,2.)); float sp=step(.9965,h21(floor(vP.xz*130.+vP.y*90.)))*near; c+=uSunL*sp*white*s*uAloft*1.4*step(t,9.);
       float F=pow(1.-max(dot(-V,m),0.),5.); c+=mix(haze(reflect(V,m)),dome(reflect(V,m)),uAloft)*F*.10*ao; c+=uSunL*s*uAloft*pow(max(dot(reflect(V,m),uS),0.),18.)*.035*(1.-white);
@@ -224,7 +225,7 @@ export function tree(u: U, g: Grown, low: boolean): Tree {
       // Deep in the crown the light has gone through other leaves and has their colour.
       vec3 inner=mix(vec3(1.),tr*2.2,(1.-L)*.55); vec3 c=al*(round2(normalize(N*.4+C))*(.34+1.0*L)*inner)+uSunL*s*open1*(al*d1*.88+tr*back*.78);
       vec3 H=normalize(uS-V); c+=uSunL*s*isleaf*pow(max(dot(N,H),0.),36.)*.055*(1.-edge*.6); float F=pow(1.-abs(dot(N,V)),4.); c+=dome(reflect(V,N))*F*.05*isleaf*L;
-      gl_FragColor=vec4(c,t); }`,
+      c+=al*lamps4(vP,m); gl_FragColor=vec4(c,t); }`,
   });
   const made = (geo: BufferGeometry, m: ShaderMaterial) => {
     const o = new Mesh(geo, m);

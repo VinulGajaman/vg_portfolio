@@ -1652,6 +1652,410 @@ html:not(.drive) .drive-hint {
     width: 56px;
   }
 }
+/* The end that is the beginning: a form in the evening light, and the footer as the credits of a film. */
+html.circle:not(.journey-off) footer:not(.credits) {
+  display: none;
+}
+.journey-section.dusk {
+  height: auto;
+}
+.dusk .journey-beat::before {
+  display: none;
+}
+.dusk-form {
+  --t: min(1vw, 1.78vh);
+  color: #fff;
+}
+.dusk-form .journey-title {
+  margin: 0;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  text-transform: none;
+}
+.dusk-form .letters {
+  display: inline-block;
+  padding: 0 0.06em 0.14em 0;
+  margin: 0 0 -0.14em;
+}
+.dusk-form .letter {
+  --x: clamp(0, calc((var(--fill, 1) * (var(--n) + 7) - var(--i)) / 7), 1);
+  display: inline-block;
+}
+.dusk-sub {
+  margin: 0;
+  color: rgb(255 255 255 / 0.86);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.dusk-form form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 clamp(16px, calc(var(--t) * 2.2), 44px);
+}
+.dusk-line {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.dusk-line--email,
+.dusk-line--message,
+.dusk-send {
+  grid-column: 1 / -1;
+}
+.dusk-line label {
+  color: rgb(255 255 255 / 0.78);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.dusk-line :is(input, textarea) {
+  width: 100%;
+  padding: 0.32em 0 0.5em;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  color: #fff;
+  caret-color: #ff6a12;
+  font-family: var(--font-sans);
+  /* Never smaller: phones would enlarge the page. */
+  font-size: clamp(16px, calc(var(--t) * 1.45), 26px);
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+.dusk-line :is(input, textarea)::placeholder {
+  color: rgb(255 255 255 / 0.64);
+  opacity: 1;
+}
+.dusk-line :is(input, textarea):-webkit-autofill {
+  -webkit-text-fill-color: #fff;
+  transition: background-color 9999s;
+}
+/* A thin line; the light runs along it to where one writes. */
+.dusk-rule {
+  display: block;
+  height: 1px;
+  background: rgb(255 255 255 / 0.42);
+}
+.dusk-rule::after {
+  content: "";
+  display: block;
+  height: 2px;
+  background: #ff5a0a;
+  transform: scaleX(0);
+  transform-origin: 0 0;
+  transition: transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dusk-line :is(input, textarea):focus ~ .dusk-rule::after,
+.dusk-line :is([aria-invalid="true"]) ~ .dusk-rule::after {
+  transform: scaleX(1);
+}
+.dusk-error {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+  color: #ffc9a8;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.dusk-send {
+  display: flex;
+  align-items: center;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+}
+.dusk-send p {
+  flex: 1 1 180px;
+  margin: 0;
+  color: rgb(255 255 255 / 0.86);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.dusk-send button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7em;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: clamp(18px, calc(var(--t) * 1.7), 30px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  cursor: pointer;
+}
+.dusk-send button:focus-visible {
+  outline: 2px solid #ff5a0a;
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+/* What was written goes with it. */
+.dusk-line :is(input, textarea) {
+  transition: opacity 0.8s, translate 1.2s cubic-bezier(0.5, 0, 0.8, 0.4), filter 0.8s;
+}
+[data-state="sent"] .dusk-line :is(input, textarea):not(:focus) {
+  opacity: 0;
+  translate: 60px -22px;
+  filter: blur(6px);
+}
+@media (min-aspect-ratio: 1/1) {
+  .dusk .dusk-form {
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+  }
+  .dusk-in {
+    position: absolute;
+    inset: 0 auto 0 max(4vw, var(--gutter));
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: min(41vw, calc(var(--t) * 41));
+  }
+  .dusk-form .journey-title {
+    font-size: calc(var(--t) * 8.2);
+  }
+  .dusk-sub {
+    max-width: 30em;
+    margin: calc(var(--t) * 1.5) 0 calc(var(--t) * 2.6);
+    font-size: clamp(14px, calc(var(--t) * 1.2), 22px);
+  }
+  .dusk-line {
+    margin-bottom: calc(var(--t) * 1.7);
+  }
+  .dusk-send {
+    margin-top: calc(var(--t) * 0.5);
+  }
+}
+/* Sideways phones: the words beside the title. */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  .dusk-form .journey-title {
+    font-size: calc(var(--t) * 6);
+  }
+  .dusk-in {
+    left: 84px;
+    width: 50vw;
+  }
+  .dusk-sub {
+    display: none;
+  }
+  .dusk-form form {
+    margin-top: 14px;
+  }
+  .dusk-line {
+    margin-bottom: 8px;
+  }
+  .dusk-line :is(input, textarea) {
+    padding: 2px 0 4px;
+  }
+  .dusk-line textarea {
+    height: 1.9em;
+  }
+  .dusk-send {
+    margin-top: 0;
+  }
+}
+@media not all and (min-aspect-ratio: 1/1) {
+  .dusk .dusk-form {
+    inset: auto var(--gutter) max(22px, env(safe-area-inset-bottom));
+  }
+  .dusk-in {
+    max-width: 620px;
+    margin-inline: auto;
+  }
+  .dusk-form .journey-title {
+    font-size: clamp(46px, 15.5vw, 124px);
+  }
+  .dusk-sub {
+    margin: 12px 0 clamp(14px, 3svh, 36px);
+    font-size: clamp(14px, 3.9vw, 21px);
+  }
+  .dusk-line {
+    margin-bottom: clamp(10px, 2.1svh, 28px);
+  }
+  /* Half as wide: the note stands in the place of the label. */
+  .dusk-line:is(.dusk-line--firstName, .dusk-line--lastName) .dusk-error {
+    right: auto;
+    left: 0;
+    font-size: clamp(11px, 3.05vw, 13px);
+    letter-spacing: -0.02em;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .dusk-line:is(.dusk-line--firstName, .dusk-line--lastName):has(.dusk-error) label {
+    opacity: 0;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (max-height: 680px) {
+  .dusk-sub {
+    display: none;
+  }
+  .dusk-form form {
+    margin-top: 18px;
+  }
+}
+/* The same form in chalk on a clapperboard in the studio: the board is there already, the words are written on it from left to right. */
+.slate .dusk-in {
+  transform-origin: 0 0;
+}
+.slate .letters {
+  margin-left: -0.055em;
+}
+.slate .letter {
+  color: #fbf4ec;
+  clip-path: inset(-0.2em calc((1 - var(--x)) * 112% - 12%) -0.3em -0.1em);
+}
+.slate .dusk-rule {
+  transform: scaleX(clamp(0, calc(var(--fill, 1) * 1.6 - 0.2), 1));
+  transform-origin: 0 0;
+}
+.slate .dusk-sub,
+.slate .dusk-line,
+.slate .dusk-send {
+  opacity: clamp(0, calc(var(--fill, 1) * 2 - 0.5), 1);
+}
+@media (min-aspect-ratio: 1/1) {
+  .slate .dusk-in {
+    left: max(8vw, calc(var(--gutter) + var(--t) * 3.6));
+    top: calc(var(--t) * 9);
+    height: fit-content;
+    margin-block: auto;
+  }
+  .slate .journey-title {
+    font-size: calc(var(--t) * 6.4);
+  }
+  .slate .dusk-sub {
+    margin: calc(var(--t) * 1.1) 0 calc(var(--t) * 1.9);
+  }
+  .slate .dusk-line {
+    margin-bottom: calc(var(--t) * 1.35);
+  }
+}
+/* The board is as high as the form: a note must not make it higher. */
+@media not all and (min-aspect-ratio: 1/1) {
+  .slate .dusk-send {
+    flex-wrap: nowrap;
+    min-height: 56px;
+  }
+  .slate .dusk-send button {
+    flex: none;
+  }
+  .slate .dusk-send p {
+    flex: 1 1 0;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+}
+/* A small clapper: it opens under the hand, and is shut when the message has gone. */
+.slate-clap {
+  position: relative;
+  width: 1.5em;
+  height: 1.1em;
+}
+.slate-clap::before,
+.slate-clap::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 0.62em;
+  background: #ff5a0a;
+}
+.slate-clap::before {
+  bottom: 0.72em;
+  height: 0.2em;
+  transform: rotate(-9deg);
+  transform-origin: 0 100%;
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.slate button:is(:hover, :focus-visible) .slate-clap::before {
+  transform: rotate(-26deg);
+}
+.slate [data-state="sent"] button .slate-clap.slate-clap::before {
+  transform: none;
+  transition-duration: 0.12s;
+}
+.slate [data-state="sent"] .dusk-line :is(input, textarea):not(:focus) {
+  translate: 0 14px;
+  transition-delay: 0.12s;
+}
+/* The credits: two columns that meet in the middle, as in the cinema. */
+.credits {
+  position: relative;
+  padding: 0 var(--gutter);
+  color: #fff;
+  font-family: var(--font-sans);
+}
+.journey-ready .credits {
+  pointer-events: none;
+}
+.credits-line {
+  max-width: 13em;
+  margin: 0 auto clamp(70px, 16svh, 180px);
+  font-size: clamp(30px, min(5vw, 8.9vh), 92px);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+  text-align: center;
+  text-wrap: balance;
+}
+.credits dl {
+  display: grid;
+  gap: clamp(30px, 6svh, 68px);
+  margin: 0;
+}
+.credits dl > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: first baseline;
+  gap: clamp(18px, 2.4vw, 44px);
+}
+.credits dt {
+  color: rgb(255 255 255 / 0.8);
+  font-size: clamp(14px, 1.05vw, 19px);
+  line-height: 1.4;
+  text-align: right;
+}
+.credits dd {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.34em;
+  min-width: 0;
+  margin: 0;
+  font-size: clamp(17px, 1.9vw, 34px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.credits dd a {
+  padding-block: 0.1em;
+}
+.credits-small {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: clamp(80px, 17svh, 190px) 0 0;
+  color: rgb(255 255 255 / 0.72);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+@media (max-width: 480px) {
+  .credits dl > div {
+    grid-template-columns: 27vw 1fr;
+  }
+}
 /* The Work: titles are light in the air (three/cinema/words.ts); here is only the small print, set like the credits of a film. */
 .cinema #work .journey-beat::before,
 .cinema #work .reel .journey-title {

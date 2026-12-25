@@ -7,14 +7,14 @@
  * still there behind it. Car, lanterns and lens are the same objects. Everything that matters follows s, so that scrolling back plays it backwards.
  */
 import {
-  BufferGeometry, Float32BufferAttribute, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, Quaternion, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget,
+  BufferGeometry, ConstantAlphaFactor, CustomBlending, Float32BufferAttribute, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, OneMinusConstantAlphaFactor, Quaternion, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget,
   type Material, type Matrix3, type Object3D, type WebGLRenderer,
 } from "three";
 import { bearing, ENDING, LAST, lensAt, SHEETS, STOP, THROUGH } from "../cinema/path";
 import type { Pictures } from "../cinema/pictures";
 import { CAUSTIC, COUNT, SHEET, TRACE } from "../cinema/trace";
 import { Caustic } from "../cinema/caustic";
-import { BOXED, SHOWN } from "../cinema/lens";
+import { BOXED, EDGED, SHOWN } from "../cinema/lens";
 import { Words, WRITTEN, type Place } from "../cinema/words";
 import { TALL } from "../cinema/afloat";
 import { DECK, RING, world } from "../cinema/world";
@@ -46,6 +46,8 @@ export type Pilot = {
   far: Object3D[];
   /** After the lens has been set for s: may lead it elsewhere. */
   steer(s: number, dt: number, first: boolean): void;
+  /** Light in the air, drawn into the picture of the damp air. */
+  readonly glow?: Scene | null;
   /** Before the world is drawn. */
   before(r: WebGLRenderer, w: number, h: number): void;
   /** The sea can no longer be seen. */
@@ -67,6 +69,12 @@ export class Cinema implements Chapter {
   private p: U;
   private fs = new Fullscreen();
   private whole: WebGLRenderTarget;
+  /** The picture before the hall began (or ended), while it melts into the next one. */
+  private was: WebGLRenderTarget;
+  private melt = 0;
+  private hall = false;
+  private leapt = true;
+  private mMelt: ShaderMaterial;
   private mMist: ShaderMaterial;
   private mJoin: ShaderMaterial;
   private words: Words;
@@ -119,7 +127,7 @@ export class Cinema implements Chapter {
   private warm = new Float32Array(COUNT);
   private names: ReturnType<Words["write"]>;
 
-  constructor(private ctx: Ctx, private drive: Drive, private ocean: Ocean, private pictures: Pictures, titles: string[][], airy = "") {
+  constructor(private ctx: Ctx, private drive: Drive, private ocean: Ocean, private pictures: Pictures, titles: string[][], airy = "", stage = "") {
     const low = ctx.tier === "low";
     const { u } = drive;
     this.u = u;
@@ -164,7 +172,9 @@ export class Cinema implements Chapter {
     (u.uSign.value as Vector4).set(this.names.w, this.names.h, 0, em);
 
     // Smaller copies of it, for places far out of focus.
-    this.whole = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
+    const picture = () => new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
+    this.whole = picture();
+    this.was = picture();
     const p: U = (this.p = {
       ...u, t: { value: drive.shot.texture }, tMist: { value: drive.mist.texture }, tAll: { value: this.whole.texture }, uPrev: { value: new Matrix4() }, uBlur: { value: 0 }, uPx: { value: new Vector2() }, uFull: { value: new Vector2() }, uAspect: { value: 1 }, uTan: { value: 1 }, uClear: { value: 0 },
       uBeam: { value: new Vector4() }, uLamp: { value: new Vector3() }, ...this.words.u,
@@ -173,7 +183,7 @@ export class Cinema implements Chapter {
     const pass = (fragmentShader: string) => new ShaderMaterial({ uniforms: p, vertexShader: vs, fragmentShader, depthTest: false, depthWrite: false, blending: NoBlending });
     const N = low ? 10 : 18;
     // The damp air: fog, the balls of light round the lanterns, the headlights, the picture on its way to the water, spray at its foot. And how much of the light of the sky every corner gets.
-    this.mMist = pass(`varying vec2 v; varying vec3 vD; uniform sampler2D t; uniform vec4 uLw[${HAZY}],uBeam; uniform vec3 uLamp; uniform float uFog,uFlow,uAo,uClear; uniform vec4 uFrom; ${COMMON}${TRACE}${CAUSTIC}${FLARE}${airy}
+    this.mMist = pass(`varying vec2 v; varying vec3 vD; uniform sampler2D t; uniform vec4 uLw[${HAZY}],uBeam; uniform vec3 uLamp; uniform float uFog,uFlow,uAo,uClear; uniform vec4 uFrom; ${COMMON}${TRACE}${CAUSTIC}${FLARE}${airy}${stage}
       float bank(vec3 p){ p.xz=vec2(uFrom.x*p.x+uFrom.y*p.z+uFrom.z,-uFrom.y*p.x+uFrom.x*p.z+uFrom.w); return vn(p.xz*.035+vec2(uTime*.05,p.y*.05))*.65+vn(p.xz*.11-uTime*.04+p.y*.12)*.35; }
       /* A place on the picture as it comes from the lamp through q. */
       vec3 ray1(vec3 q,int i){ vec3 R=vec3(uWR[i].x,0.,uWR[i].y), n=vec3(-R.z,0.,R.x), a=q-uLamp; float t=dot(uWP[i].xyz-uLamp,n)/min(dot(a,n),-1e-3); if(t<1.) return vec3(0.); vec3 h=uLamp+a*t-uWP[i].xyz; float ca=caus(vec2(dot(h,R),h.y)*.42,2.); return (.25+.8*ca*ca)*pic(uWP[i].w,onpic(vec2(dot(h,R),h.y),uWH[i].z),4.2,.02)*min(t*t,90.); }
@@ -185,16 +195,18 @@ export class Cinema implements Chapter {
         float M=min(T,64.); if(uHead>.001) for(int i=0;i<${low ? 8 : 12};i++){ float x=(float(i)+j)/${low ? "8." : "12."}; float s=M*x*x*x; vec3 q=uEye+d*s; c+=min(beams(q),vec3(26.,17.,9.))*vec3(1.,.82,.60)*3.*M*x*x*${low ? "(1./8.)" : "(1./12.)"}*.00080*(.35+1.3*bank(q*1.7))*exp(-s*uFog); }
         c+=flare(d,T);
 ${airy ? "c+=airy(d,T,j);" : ""}
+${stage ? "stage(c,tr,d,T,j);" : ""}
         // The picture in the air, and the cloud that every sheet throws up.
         if(uN>0){ M=min(T,130.); int bi=int(uBeam.x+.5); for(int i=0;i<${N};i++){ float x=(float(i)+j)/${N}.; float s=M*x*x, w=2.*M*x/${N}.; vec3 q=uEye+d*s; if(uBeam.y>.002) c+=ray1(q,bi)*uBeam.y*(.4+1.2*bank(q*1.3+vec3(0.,uTime*.1,0.)))*w*.00022*exp(-s*uFog);
           for(int m=0;m<2;m++){ int l=m==0?int(uBeam.z+.5):int(uBeam.w+.5); if(m==1&&uBeam.w==uBeam.z) break; vec4 S=uWS[l]; if(S.x<.02) continue; vec3 R=vec3(uWR[l].x,0.,uWR[l].y), n1=vec3(-R.z,0.,R.x), e=q-uWP[l].xyz; float k1=uWH[l].z, a=dot(e,n1), b=max(abs(dot(e,R))-15.*k1,0.), up=max(q.y,0.); float den=exp(-abs(a)/(2.2*k1)-b*.35/k1)*(exp(-up/(1.9*k1))*1.2+.30*exp(-pow((up-uWP[l].y-uWR[l].w*S.x-.3)/(1.5*k1),2.)))*min(S.x*2.,1.)*(1.5-S.y*.7); if(den<.004) continue; den*=.35+1.3*vn(q.xz*.55+vec2(uFlow*.3,q.y*.7-uFlow*.5)); vec3 li=pic(uWP[l].w,vec2(clamp(onpic(vec2(dot(e,R),up),k1).x,.1,.9),.3),6.5,.3)*uWR[l].z*.55+haze(d)*.75+.02; float o=1.-exp(-den*w*.16); c+=li*o*tr*1.0; tr*=1.-o; } } }
         // Corners get less of the sky.
-        float ao=0.; if(z>1.2&&z<46.&&uClear<.99){ vec3 X=dFdx(vD)/dFdx(v.x), Y=dFdy(vD)/dFdy(v.y), P=d*z; float on=1.;
+        float ao=0.; if(z>1.2&&z<46.&&uClear<.99&&uAo>.01){ vec3 X=dFdx(vD)/dFdx(v.x), Y=dFdy(vD)/dFdy(v.y), P=d*z; float on=1.;
           // Falling water has no corners; and the face of a thing is measured over a few places, not from one to the next.
           for(int m=0;m<2;m++){ int l=m==0?int(uBeam.z+.5):int(uBeam.w+.5); if(uN<1) break; vec3 e=P+uEye-uWP[l].xyz; if(abs(dot(e,vec3(-uWR[l].y,0.,uWR[l].x)))<4.) on=0.; }
           if(on>0.){ vec2 o1=vec2(2.5)*vec2(dFdx(v.x),dFdy(v.y)); float zr=textureLod(t,v+vec2(o1.x,0.),0.).a, zl=textureLod(t,v-vec2(o1.x,0.),0.).a, zu=textureLod(t,v+vec2(0.,o1.y),0.).a, zd=textureLod(t,v-vec2(0.,o1.y),0.).a; vec3 px=abs(zr-z)<abs(zl-z)?normalize(vD+X*o1.x)*zr-P:P-normalize(vD-X*o1.x)*zl, py=abs(zu-z)<abs(zd-z)?normalize(vD+Y*o1.y)*zu-P:P-normalize(vD-Y*o1.y)*zd; vec3 N=normalize(cross(px,py)); if(dot(N,d)>0.) N=-N; if(abs(P.y+uEye.y-3.2)<.03) N=vec3(0.,1.,0.); float r=.55/z/length(Y)*2.; r=min(r,.09); float a0=j*6.2832; for(int i=0;i<${low ? 5 : 9};i++){ float f1=(float(i)+.6)/${low ? "5." : "9."}; float a=a0+float(i)*2.4; vec2 o=vec2(cos(a)*length(Y)/length(X),sin(a))*r*f1; float z2=textureLod(t,v+o,0.).a; vec3 e=normalize(vD+X*o.x+Y*o.y)*z2-P; float l=length(e)+1e-4; ao+=max(dot(N,e/l)-.16,0.)*smoothstep(1.3,.25,l); } ao=min(ao*${low ? "(1.9/5.)" : "(1.9/9.)"},.75)*smoothstep(46.,24.,z)*uAo*(1.-uClear); } }
         gl_FragColor=vec4(min(c,vec3(12.)),tr*(1.-ao)); }`);
-    this.mJoin = pass(BOXED);
+    this.mJoin = pass(stage ? EDGED : BOXED);
+    this.mMelt = new ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: vs, fragmentShader: `varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor=textureLod(t,v,0.); }`, depthTest: false, depthWrite: false, blending: CustomBlending, blendSrc: ConstantAlphaFactor, blendDst: OneMinusConstantAlphaFactor });
     const show = pass(SHOWN(low, WRITTEN(low)));
     const screen = new Mesh(tri, show);
     screen.frustumCulled = false;
@@ -202,7 +214,7 @@ ${airy ? "c+=airy(d,T,j);" : ""}
   }
 
   get passes(): Material[] {
-    return [this.mMist, this.mJoin, this.ripples.mat, this.caustic.mat];
+    return [this.mMist, this.mJoin, this.mMelt, this.ripples.mat, this.caustic.mat];
   }
 
   enter() {
@@ -219,6 +231,12 @@ ${airy ? "c+=airy(d,T,j);" : ""}
     pilot.far.forEach((o) => this.drive.pier2?.solid.add(o));
   }
 
+  /** One more thing of the pilot's. */
+  host(o: Object3D) {
+    o.visible = false;
+    this.all.add(o);
+  }
+
   update(goal: number, dt: number, time: number) {
     this.run(goal * (CINEMA + 1), dt, time);
   }
@@ -231,11 +249,15 @@ ${airy ? "c+=airy(d,T,j);" : ""}
     // Handed over and back in the middle of a shot: nothing starts anew.
     const first = this.fresh && !(this.pilot && goal > 11 && this.at > 11 && time - this.ran < 0.3 && time >= this.ran);
     this.fresh = false;
+    this.leapt = first;
     this.ran = time;
     // Straight out of the drive: everything goes on from where it is there.
     const goes = first && drive.on && goal < 0.8;
     if (goes) this.at = clamp(drive.at - DRIVE, -0.35, 0.8);
+    const before = this.at;
     this.at = first && !goes ? goal : damp(this.at, goal, 7, dt);
+    // A still picture melts away: sooner when the lens moves on quickly, at once after a leap.
+    this.melt = Math.max(0, first ? 0 : this.melt - dt / 0.5 - Math.abs(this.at - before) / 0.35);
     // As long as the car is on its way, everything keeps to the car, and that follows the scroll with its own weight.
     const { shore } = drive;
     if (first && !goes) shore.locked = false;
@@ -653,6 +675,16 @@ ${airy ? "c+=airy(d,T,j);" : ""}
   prerender() {
     const r = this.ctx.renderer;
     const { u, drive } = this;
+    const hall = ((u.uHall?.value as number) ?? 0) > 0.5;
+    if (hall !== this.hall) {
+      this.hall = hall;
+      if (!this.leapt) {
+        [this.whole, this.was] = [this.was, this.whole];
+        this.p.tAll.value = this.whole.texture;
+        this.mMelt.uniforms.t.value = this.was.texture;
+        this.melt = 1;
+      }
+    }
     this.fit();
     const away = this.pilot?.away ?? false;
     if (!away) {
@@ -674,11 +706,21 @@ ${airy ? "c+=airy(d,T,j);" : ""}
     r.render(this.all, this.camera);
     if (seen) drive.shore.other(this.camera, true, (eye) => drive.island(eye, true));
     this.fs.draw(r, this.mMist as never, drive.mist);
+    if (this.pilot?.glow) {
+      r.setRenderTarget(drive.mist);
+      r.render(this.pilot.glow, this.camera);
+    }
     this.fs.draw(r, this.mJoin as never, this.whole);
+    if (this.melt > 0 && this.was.width === this.whole.width && this.was.height === this.whole.height) {
+      this.mMelt.blendAlpha = this.melt * this.melt * (3 - 2 * this.melt);
+      this.fs.draw(r, this.mMelt as never, this.whole);
+    }
   }
 
   dispose() {
     this.whole.dispose();
+    this.was.dispose();
+    this.mMelt.dispose();
     this.words.dispose();
     this.names.texture.dispose();
     this.water.map.dispose();

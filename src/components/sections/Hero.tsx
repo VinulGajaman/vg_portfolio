@@ -31,6 +31,7 @@ import {
 } from "@/lib/motion-tokens";
 import { getUI, useIntro } from "@/lib/store";
 import { useIsDesktop, useReducedMotion } from "@/lib/hooks";
+import { ROUND, type Round } from "@/lib/circle";
 import { hero } from "@/content/site";
 import { cn } from "@/lib/cn";
 
@@ -372,7 +373,27 @@ export default function Hero() {
       introTl.current = tl;
       if (introStarted.current) tl.progress(1);
 
-      if (!fine || isPhone || rm) return;
+      // The page has gone round: the photograph stands there already, only the words come again.
+      let again: gsap.core.Timeline | null = null;
+      const onRound = (e: Event) => {
+        again?.kill();
+        if ((e as CustomEvent<Round>).detail !== "on") return;
+        tl.progress(1);
+        const D = SPRING_SAMPLES.springHero.duration;
+        const to = { x: 0, y: 0, autoAlpha: 1, duration: D, ease: "springHero", force3D: true };
+        again = gsap
+          .timeline()
+          .fromTo(q('[data-hi="wm"]'), { y: 52, autoAlpha: 0 }, to, 0.3)
+          .fromTo(q("[data-wm-char]"), { yPercent: 110, rotateX: -40 }, { yPercent: 0, rotateX: 0, duration: 1.2, ease: "expo.out", stagger: STAGGER.charsWordmark }, 0.3)
+          .fromTo(q('[data-hi="tag"]'), { x: -40, autoAlpha: 0 }, to, 0.6)
+          .fromTo(q('[data-hi="para"]'), { y: 40, autoAlpha: 0 }, to, 0.6)
+          .fromTo(q('[data-hi="car"]'), { x: 40, autoAlpha: 0 }, to, 0.8)
+          .fromTo(q('[data-hi="chips"]'), { y: 40, autoAlpha: 0 }, to, 0.8);
+      };
+      window.addEventListener(ROUND, onRound);
+      const stop = () => window.removeEventListener(ROUND, onRound);
+
+      if (!fine || isPhone || rm) return stop;
       const layers = q("[data-mouse]").map((el) => ({
         amt: parseFloat((el as HTMLElement).dataset.mouse ?? "0") || 0,
         x: gsap.quickTo(el, "x", { duration: 0.9, ease: "power3.out" }),
@@ -388,7 +409,10 @@ export default function Hero() {
         });
       };
       window.addEventListener("pointermove", onMove, { passive: true });
-      return () => window.removeEventListener("pointermove", onMove);
+      return () => {
+        stop();
+        window.removeEventListener("pointermove", onMove);
+      };
     },
     { scope: rootRef },
   );

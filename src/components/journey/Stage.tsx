@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 
 /** One chapter: `screens` tall, with a pinned stage for the copy. The canvas behind it does the rest. */
@@ -18,3 +18,27 @@ export function Beat({ from, to, edge = 0.03, flight, paper, drive, film, season
     </div>
   );
 }
+
+/** Every letter on its own: how it comes and goes is the season's business (globals.css). */
+export const Letters = ({ text }: { text: string }) => {
+  let i = 0;
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="letters" style={{ ["--n" as string]: text.length }}>
+        {text.split(" ").map((w, k) => (
+          <Fragment key={k}>
+            {k > 0 && " "}
+            <span className="whitespace-nowrap">
+              {[...w].map((c, j) => (
+                <span key={j} className="letter" style={{ ["--i" as string]: i++ }}>
+                  {c}
+                </span>
+              ))}
+            </span>
+          </Fragment>
+        ))}
+      </span>
+    </>
+  );
+};

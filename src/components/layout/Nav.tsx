@@ -8,7 +8,8 @@
  * While the menu is open (and the compact pill is hidden) the nav rises to z 42 so its trigger
  * becomes the close button.
  */
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { ROUND, type Round } from "@/lib/circle";
 import { gsap } from "@/lib/gsap";
 import { prefersReducedMotion } from "@/lib/hooks";
 import { SPRING_SAMPLES } from "@/lib/motion-tokens";
@@ -50,6 +51,19 @@ export function Nav() {
     },
     { replay: true },
   );
+
+  // The page goes round: the first picture comes without the bar, then the bar comes too.
+  useEffect(() => {
+    const onRound = (e: Event) => {
+      const el = ref.current;
+      if (!el) return;
+      if ((e as CustomEvent<Round>).detail === "on")
+        gsap.fromTo(el, { autoAlpha: 0, y: -40 }, { autoAlpha: 1, y: 0, duration: SPRING_SAMPLES.springHero.duration, ease: "springHero", delay: 0.45, overwrite: true, clearProps: "transform" });
+      else gsap.fromTo(el, { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.4, ease: "out", overwrite: true, onComplete: () => void gsap.set(el, { autoAlpha: 1, delay: 0.4 }) });
+    };
+    window.addEventListener(ROUND, onRound);
+    return () => window.removeEventListener(ROUND, onRound);
+  }, []);
 
   return (
     <nav

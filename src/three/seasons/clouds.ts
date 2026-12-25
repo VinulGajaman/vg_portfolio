@@ -9,6 +9,7 @@ import {
 import type { U } from "../drive/world";
 import { NOISE } from "../glsl";
 import { Fullscreen } from "../post";
+import { SEAT, SPACE } from "../studio/space";
 import { f, rng } from "../util";
 import { CLOUD, YEAR } from "./year";
 
@@ -65,22 +66,23 @@ export class Clouds {
 
   constructor(private u: U, low: boolean) {
     this.target = new WebGLRenderTarget(4, 4, { count: 2, type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
-    Object.assign(u, { tN3: { value: this.noise }, tClA: { value: this.target.textures[0] }, tClB: { value: this.target.textures[1] }, uClPx: { value: new Vector2() }, uMoat: { value: 200 }, uThick: { value: 0 } });
+    Object.assign(u, { tN3: { value: this.noise }, tClA: { value: this.target.textures[0] }, tClB: { value: this.target.textures[1] }, uClPx: { value: new Vector2() }, uMoat: { value: 200 }, uThick: { value: 0 }, uHall: u.uHall ?? { value: 0 }, uPin: u.uPin ?? { value: 0 }, uSeat: { value: SEAT } });
     const N = low ? 18 : 34;
     this.mat = new RawShaderMaterial({
       glslVersion: GLSL3, uniforms: u, depthTest: false, depthWrite: false, blending: NoBlending,
       vertexShader: "in vec3 position; out vec3 vD; uniform mat4 uInv,uCam; void main(){ vec4 q=uInv*vec4(position.xy,1.,1.); vD=(uCam*vec4(q.xyz/q.w,0.)).xyz; gl_Position=vec4(position.xy,0.,1.); }",
       fragmentShader: `precision highp float; precision highp sampler3D;
 #define texture2D texture
-in vec3 vD; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; uniform vec3 uEye; uniform float uTime,uMoat,uThick; uniform sampler3D tN3; ${NOISE}${YEAR}
+in vec3 vD; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; uniform vec3 uEye; uniform float uTime,uMoat,uThick; uniform sampler3D tN3; ${NOISE}${YEAR}${SPACE}
       const float Y0=${f(CLOUD - 17)}, Y1=${f(CLOUD + 7)};
       /* Metres from the foot of the tree. big: the long swell of it, which costs little. */
       float top(vec2 p){ float a=vn(p*.0068+uTime*.004), b=vn(p*.021-uTime*.006+7.); return ${f(CLOUD)}+(a-.5)*17.+(b-.5)*7.; }
       float dens(vec3 p,float lod,float hi){ float h=p.y-hi; if(h>7.) return 0.; vec3 q=p+vec3(uTime*.35,0.,uTime*.16); float n=textureLod(tN3,q*.0125,0.).r; float d=-h*.16+(n-.52)*2.3; if(lod<1.5) d+=(textureLod(tN3,q*.047+n*.06,0.).r-.5)*1.05; if(lod<.6) d+=(textureLod(tN3,q*.16,0.).r-.5)*.36;
         float m=length(p.xz); d-=smoothstep(uMoat+26.,uMoat-10.,m+(n-.5)*22.)*7.; return clamp(d,0.,1.4)*uThick; }
-      void main(){ vec3 d=normalize(vD), e=uEye-uFoot; o0=vec4(0.); o1=vec4(900.); if(uThick<.01) return; if(abs(d.y)<1e-4) d.y=-1e-4;
+      /* From e on in direction d, but not before s0. */
+      void march(vec3 e,vec3 d,float s0){ if(abs(d.y)<1e-4) d.y=-1e-4;
         // Under them it is hazy down to the sea.
-        float zs=(-uFoot.y-e.y)/d.y, z2=max((Y0+7.-e.y)/d.y,0.), low2=d.y<0.?uAloft*(1.-exp(-(zs-z2)*.020)):0.; vec3 cl=mix(mix(uHor,uGnd,.4),dome(normalize(vec3(d.x,.012,d.z))),1.-exp(-max(zs,0.)*.0022)); zs=d.y<0.?min(zs*.92,880.):880.; o0=vec4(cl*low2,low2); o1=vec4(zs); float t0=0., t1=2600.; float a=(Y0-e.y)/d.y, b=(Y1-e.y)/d.y; if(a>b){ float s=a; a=b; b=s; } t0=max(t0,a); t1=min(t1,b); if(t1<=t0) return;
+        float zs=(-uFoot.y-e.y)/d.y, z2=max((Y0+7.-e.y)/d.y,0.), low2=d.y<0.?uAloft*(1.-exp(-(zs-z2)*.020)):0.; vec3 cl=mix(mix(uHor,uGnd,.4),dome(normalize(vec3(d.x,.012,d.z))),1.-exp(-max(zs,0.)*.0022)); zs=d.y<0.?min(zs*.92,880.):880.; o0=vec4(cl*low2,low2); o1=vec4(zs); float t0=0., t1=2600.; float a=(Y0-e.y)/d.y, b=(Y1-e.y)/d.y; if(a>b){ float s=a; a=b; b=s; } t0=max(max(t0,a),s0); t1=min(t1,b); if(t1<=t0) return;
         ivec2 b4=ivec2(gl_FragCoord.xy)&3; float j=(float(((b4.x^b4.y)&1)*8+(b4.y&1)*4+(((b4.x^b4.y)>>1)&1)*2+((b4.y>>1)&1))+.5)/16.;
         float mu=dot(d,uS), hg=.40+.80*pow(max(mu,0.),5.)+1.7*pow(max(mu,0.),28.), T=1., seen=0., wsum=0.; vec3 c=vec3(0.); float t=t0, far=1.-exp(-t0*.004); float dt=max((t1-t0)/${N}.,.55); dt=min(dt,1.1+t0*.030); t+=dt*j;
         vec3 sky1=mix(uHor,uZen,.5), low1=uGnd*.62;
@@ -90,7 +92,10 @@ in vec3 vD; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; unif
         float A=1.-T; if(A<.004) return; float z=seen/max(wsum,1e-4); c+=T*low2*cl; z=min(mix(z,zs,T*low2/max(A+T*low2,1e-3)),zs); A=1.-T*(1.-low2);
         // Beyond the steps there is more of it: it closes towards the horizon and goes over into the air.
         if(d.y<0.){ float zc=(${f(CLOUD - 3)}-e.y)/d.y; float close1=smoothstep(140.,420.,zc); vec3 mean=mix(sky1*.9+low1*.25,uHor,.35)+uSunL*.115*hg*(.65+.5*vn((e+d*zc).xz*.012)*vn((e+d*zc).xz*.034+3.)*2.); c=mix(c,mean*max(A,close1),close1*.75*(1.-A*.35)); A=max(A,close1); z=mix(z,zc,close1*.5); }
-        float air=1.-exp(-max(z-30.,0.)*.00155); vec3 h=dome(normalize(vec3(d.x,.012,d.z))); c=mix(c,h*A,air); o0=vec4(c,A); o1=vec4(min(z,890.)); }`,
+        float air=1.-exp(-max(z-30.,0.)*.00155); vec3 h=dome(normalize(vec3(d.x,.012,d.z))); c=mix(c,h*A,air); o0=vec4(c,A); o1=vec4(min(z,890.)); }
+      void main(){ vec3 d=normalize(vD), e=uEye-uFoot; o0=vec4(0.); o1=vec4(900.); if(uThick<.01) return; if(uHall<.5){ march(e,d,0.); return; }
+        // In the studio they are only on the light wall, painted for one seat.
+        vec3 es=into(e), ds=into(d); float tw=onwall(es,ds,2.); if(tw<0.) return; vec3 P=es+ds*tw, E=mix(es,uSeat,uPin); float s0=length(P-E); march(outof(E),outof((P-E)/s0),s0); o1=vec4(tw*.9985); }`,
     });
     const tri = new BufferGeometry();
     tri.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -107,6 +112,11 @@ in vec3 vD; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; unif
       mat("gl_FragColor=a; }", { blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor }, 13),
       mat("if(a.a<.4) discard; gl_FragColor=vec4(0.,0.,0.,z); }", { blendSrc: ZeroFactor, blendDst: OneFactor, blendSrcAlpha: OneFactor, blendDstAlpha: ZeroFactor }, 14),
     ];
+  }
+
+  /** Into another picture, with whatever lens is set. */
+  into(r: WebGLRenderer, target: WebGLRenderTarget) {
+    this.fs.draw(r, this.mat, target);
   }
 
   pass(r: WebGLRenderer, w: number, h: number) {

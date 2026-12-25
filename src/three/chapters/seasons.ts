@@ -9,6 +9,7 @@
 import { CanvasTexture, CustomBlending, DepthTexture, LinearMipmapLinearFilter, Matrix4, NearestFilter, NoBlending, NoColorSpace, OrthographicCamera, Quaternion, Scene, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type Material, type Mesh, type Object3D, type ShaderMaterial, type WebGLRenderer } from "three";
 import type { U } from "../drive/world";
 import { experience } from "@/content/experience";
+import { circle } from "@/lib/circle";
 import { GRADE } from "../post";
 import { CINEMA, PERIODS, SEASONS, tale, untale, YEARS } from "../script";
 import { firmament, flakes, lanterns, years } from "../seasons/air";
@@ -20,6 +21,7 @@ import { tree, type Grown, type Tree } from "../seasons/tree";
 import { CLOUD, FOOT, tell, YEAR } from "../seasons/year";
 import type { Chapter, Ctx } from "../types";
 import { clamp, damp, lerp, ss } from "../util";
+import type { Person } from "../seasons/person";
 import type { Cinema, Pilot } from "./cinema";
 import { wide } from "./drive";
 
@@ -34,7 +36,28 @@ const MARKS: Mark[] = [
   { word: YEARS[1], at: 8.4, far: 150, at1: [0.62, 0.86, 0.36, 0], at2: [1.5, 0, 0.3, 0.52] },
   { word: YEARS[2], at: 10.5, far: 150, at1: [1.5, 0, 0, 0.5], at2: [1.5, 0, 0.02, 0.52] },
 ];
+/** How the page ends, when it goes on from the tree: the film studio (studio/studio.ts). w: its clock, 0 … 1 is the last screen of the tree. */
+export type End = {
+  w: number;
+  readonly person: Person;
+  /** What stands in this world for it. */
+  readonly guests: Object3D[];
+  at(c: number): number;
+  lead(w: number, cam: Cinema["camera"], foot: Vector3, wide: (fov: number, aspect: number) => number, dt: number, first: boolean): void;
+  past(w: number): boolean;
+  calm(w: number): number;
+  fewer(w: number): number;
+  /** Before the world is drawn. sea: the clouds; hidden: what need not be seen in the floor. */
+  before(r: WebGLRenderer, scene: Scene, sea: Clouds, hidden: Object3D[], w: number, h: number): void;
+  /** Light in the air. */
+  readonly glow?: Scene | null;
+  /** Scenes of its own that have to be made ready. */
+  readonly also?: Scene[];
+  off(): void;
+  dispose(): void;
+};
 const RADIUS = 13.5;
+const TO_SUN = new Vector2(-0.883, 0.47);
 /** The letters of all the great titles. */
 const SANS = () => getComputedStyle(document.documentElement).getPropertyValue("--font-inter") || "Arial";
 
@@ -77,6 +100,8 @@ export class Seasons implements Chapter, Pilot {
   private c = new Vector3();
   private q = new Quaternion();
   private m = new Matrix4();
+  /** Where the way goes on instead of ending here. */
+  end: End | null = null;
   private marks: { texture: CanvasTexture; ratio: number; wide: number }[];
 
   constructor(private ctx: Ctx, private cinema: Cinema, drive: { u: U; camera: Cinema["camera"] }, grown: Grown) {
@@ -140,6 +165,17 @@ export class Seasons implements Chapter, Pilot {
     });
   }
 
+  /** What the end of the page needs in this world. */
+  join(end: End) {
+    this.end = end;
+    this.guests.push(...end.guests);
+    end.guests.forEach((o) => this.cinema.host(o));
+  }
+
+  get glow() {
+    return this.end && this.end.w > 0 ? this.end.glow : null;
+  }
+
   get passes(): Material[] {
     return [this.clouds.mat];
   }
@@ -153,6 +189,7 @@ export class Seasons implements Chapter, Pilot {
 
   /** Whoever comes next finds the world of the pier as it was. */
   leave() {
+    this.end?.off();
     tell(this.u, 0);
     this.away = this.high = false;
   }
@@ -175,6 +212,7 @@ export class Seasons implements Chapter, Pilot {
     const up = t > 0;
     for (const o of this.guests) o.visible = near || this.far.includes(o);
     if (!near) {
+      this.end?.off();
       tell(u, 0);
       this.away = this.high = false;
       return;
@@ -195,6 +233,14 @@ export class Seasons implements Chapter, Pilot {
     this.twig.visible = t > 2.2 && t < 8.95;
     this.meadow[1].visible = t > 1.4;
     this.wood.green.visible = t > 4.6 && t < 12.6;
+    const { end } = this;
+    const w = end ? end.at(s - CINEMA - SEASONS) : 0;
+    if (end) {
+      // The tree is behind the lens.
+      if (end.past(w)) for (const o of [...this.meadow, ...this.wood.parts, this.lamps]) o.visible = false;
+      if (w <= 0) end.off();
+    }
+    const calm = end?.calm(w) ?? 0;
 
     // The hand is the wind: the way it is moved, as hard as it is moved.
     const quick = Math.hypot(pointer.vx, pointer.vy) * pointer.active;
@@ -208,7 +254,9 @@ export class Seasons implements Chapter, Pilot {
       if (this.wind.length() < 0.2) this.wind.set(x / l, z / l);
       this.wind.normalize();
     }
-    const storm = ss(11, 11.7, t);
+    const storm = ss(11, 11.7, t) * (1 - 0.8 * calm);
+    // The leaves go where the lens goes.
+    if (calm > 0 && quick < 0.15) this.wind.lerp(TO_SUN, 1 - Math.exp(-dt * 1.5)).normalize();
     this.gust = first ? 0 : damp(this.gust, Math.min(1.6, quick * 0.55), quick * 0.55 > this.gust ? 5 : 0.9, dt);
     this.jolt = first ? 0 : damp(this.jolt, 0, 2.2, dt);
     // From the lens towards the sun: so the leaves go when the gust comes.
@@ -220,7 +268,7 @@ export class Seasons implements Chapter, Pilot {
     u.uAir.value = ((u.uAir.value as number) + slow * (0.75 + 0.75 * Math.min(blow, 2.2))) % 7200;
     const kind = ss(4.4, 5.4, t) + ss(7.2, 7.9, t) + ss(8.7, 9.12, t);
     u.uKind.value = kind;
-    u.uMany.value = ss(1.3, 2.9, t) * lerp(lerp(lerp(0.8, 0.36, clamp(kind)), 0.5, clamp(kind - 1)), 0.2, clamp(kind - 2)) + 0.5 * hold + 0.8 * ss(11, 11.8, t);
+    u.uMany.value = ss(1.3, 2.9, t) * lerp(lerp(lerp(0.8, 0.36, clamp(kind)), 0.5, clamp(kind - 1)), 0.2, clamp(kind - 2)) + 0.5 * hold + 0.8 * ss(11, 11.8, t) * (1 - calm) - (end?.fewer(w) ?? 0);
     const heavy = [0.5, 0.42, 0.05, 0.85];
     const i = Math.min(2, Math.floor(kind));
     const speed = 0.35 + 1.5 * blow;
@@ -257,6 +305,9 @@ export class Seasons implements Chapter, Pilot {
       u.uFocus.value = 1 / lerp(1 / (u.uFocus.value as number), 1 / this.focus, k);
       u.uLensA.value = lerp(u.uLensA.value as number, 0.022 * v.open, k);
     }
+    if (end && w > 0) end.lead(w, cam, FOOT, wide, dt, first);
+    // In the studio they are painted on the wall.
+    if (end && (u.uHall?.value as number) > 0.5) for (const o of this.clouds.meshes) o.visible = false;
     (u.uVP.value as Matrix4).multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     a.set(pointer.x, pointer.y, 0.5).unproject(cam).sub(cam.position).normalize();
     (u.uHand.value as Vector4).set(a.x, a.y, a.z, up ? pointer.active * Math.min(1.6, 0.5 + quick) : 0);
@@ -311,7 +362,8 @@ export class Seasons implements Chapter, Pilot {
     if (t < 0.6) return;
     for (const l of u.uLw.value as Vector4[]) if (this.away) l.w = 0;
     // The shade moves slowly: every other picture is enough.
-    if (this.frame++ % 2 === 0 || Math.abs(t - this.cast) > 0.15) {
+    if (this.end?.past(this.end.w) && t > 12) this.cast = -1;
+    else if (this.frame++ % 2 === 0 || Math.abs(t - this.cast) > 0.15) {
       this.cast = t;
       const s = u.uS.value as Vector3;
       const { sun, a, b } = this;
@@ -326,13 +378,52 @@ export class Seasons implements Chapter, Pilot {
       r.clear();
       r.render(this.shades, sun);
     }
+    this.end?.before(r, this.cinema.also[0], this.clouds, [...this.clouds.meshes, this.flakes, this.meadow[1], ...this.cinema.floor], w, h);
     if ((u.uThick.value as number) > 0.01) this.clouds.pass(r, w, h);
   }
 
   dispose() {
     this.clouds.dispose();
+    this.end?.dispose();
     this.shot.dispose();
     this.marks.forEach((k) => k.texture.dispose());
     this.shades.traverse((o) => ((o as Mesh).material as Material | undefined)?.dispose());
+  }
+}
+
+/** The Contact, when the way goes on from the tree: the same world and the same lens, from the picture on with which the tree ends. */
+export class Evening implements Chapter {
+  readonly scene;
+  readonly camera;
+  readonly fov = 45;
+  readonly flat = true;
+  readonly shaded = true;
+  readonly shots: number[];
+  readonly live: Chapter;
+  constructor(private cinema: Cinema, private seasons: Seasons, readonly end: End, shots: number[]) {
+    this.scene = seasons.scene;
+    this.camera = seasons.camera;
+    this.live = seasons;
+    seasons.join(end);
+    // In shares of the section.
+    this.shots = shots.map((c) => (c * circle.end) / (circle.end + 1));
+  }
+  get overlay() {
+    return this.end.person.scene;
+  }
+  get also() {
+    return this.end.also;
+  }
+  enter() {
+    this.cinema.enter();
+  }
+  leave() {
+    this.seasons.leave();
+  }
+  update(p: number, dt: number, time: number) {
+    this.cinema.run(CINEMA + SEASONS + p * (circle.end + 1), dt, time);
+  }
+  prerender() {
+    this.cinema.prerender();
   }
 }

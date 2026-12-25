@@ -9,6 +9,11 @@ export const JOINED = `varying vec2 v; uniform sampler2D t,tMist; uniform vec2 u
 export const BOXED = `varying vec2 v; uniform sampler2D t,tMist; uniform vec2 uPx;
       void main(){ vec4 a=texture2D(t,v); vec2 c=(floor(v/uPx-.5)+1.)*uPx; vec4 m=(texture2D(tMist,c+uPx)+texture2D(tMist,c-uPx)+texture2D(tMist,c+uPx*vec2(1.,-1.))+texture2D(tMist,c+uPx*vec2(-1.,1.)))*.25; float k=smoothstep(1.5,4.,a.a); gl_FragColor=vec4(min(a.rgb*mix(1.,m.a,k)+m.rgb*k,vec3(40.)),a.a); }`;
 
+/** In the hall of the studio thin dark things stand before bright air: a point only takes air that lies as deep as itself. */
+export const EDGED = `varying vec2 v; uniform sampler2D t,tMist; uniform vec2 uPx; uniform float uHall;
+      vec4 S=vec4(0.); float W=0.; void one(vec2 q,float z){ float d=texture2D(t,q).a, w=mix(1.,exp(-abs(d-z)/(z*.10+.3))+.06,uHall); S+=texture2D(tMist,q)*w; W+=w; }
+      void main(){ vec4 a=texture2D(t,v); vec2 c=(floor(v/uPx-.5)+1.)*uPx; one(c+uPx,a.a); one(c-uPx,a.a); one(c+uPx*vec2(1.,-1.),a.a); one(c+uPx*vec2(-1.,1.),a.a); vec4 m=S/W; float k=smoothstep(1.5,4.,a.a); gl_FragColor=vec4(min(a.rgb*mix(1.,m.a,k)+m.rgb*k,vec3(40.)),a.a); }`;
+
 /** The lens: open, so that only one distance is sharp, and with a shutter that takes its time. words: the titles, a function `written`. */
 export const SHOWN = (low: boolean, words: string) => {
   const taps = low ? 9 : 18;

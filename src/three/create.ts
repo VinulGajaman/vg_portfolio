@@ -18,6 +18,7 @@ import { BlackDrop } from "./chapters/blackdrop";
 import { Drive } from "./chapters/drive";
 import { Paper } from "./chapters/paper";
 import { loadCar } from "./drive/car";
+import { contactScene } from "./contact-scene";
 import { experienceScene } from "./experience-scene";
 import { expertiseScene } from "./expertise-scene";
 import { loadPictures } from "./cinema/pictures";
@@ -70,6 +71,11 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   car.catch(() => undefined);
   const fall = expert === "meteor" || expert === "flight" ? fetch(`/models/meteor${s}.bin`) : null;
   fall?.catch(() => undefined);
+  // The film studio in which the page ends.
+  const stage = tree && contactScene() === "studio" ? fetch(`/models/studio${s}.bin`) : null;
+  stage?.catch(() => undefined);
+  const floors = stage ? Promise.all(["a", "b"].map((n) => load(`studio_${n}${s}`, false, false))) : null;
+  floors?.catch(() => undefined);
   // Scenes that only the address asks for: their code is fetched only then.
   const extra = {
     moon: about === "moon" ? import("./chapters/moon") : null,
@@ -81,6 +87,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     film: job === "film" ? import("./chapters/film") : null,
     cinema: job === "cinema" ? import("./chapters/cinema") : null,
     tree: tree ? Promise.all([import("./chapters/seasons"), import("./seasons/tree"), import("./seasons/year")]) : null,
+    studio: stage ? Promise.all([import("./studio/studio"), import("./studio/hall")]) : null,
     // Its words are drawn before they are seen on the page.
     letters: tree ? document.fonts.load(`500 64px ${getComputedStyle(document.documentElement).getPropertyValue("--font-inter") || "Arial"}`) : null,
   };
@@ -163,7 +170,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   }
   const root = (g: unknown) => (g as { scene: Object3D }).scene;
   const sea = new Sea(ctx, root(stone));
-  await sea.light(breathe);
+  if (contactScene() === "sea") await sea.light(breathe);
   await breathe();
   const whale = bodies[0] ? await loadWhale(bodies[0]) : null;
   await breathe();
@@ -211,17 +218,28 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await extra.letters?.catch(() => undefined);
   // The air of the pier already knows the sun of the four seasons.
   if (four) Object.assign(drive.u, four[2].year());
+  const studio = await extra.studio;
+  if (studio) Object.assign(drive.u, studio[1].airOf());
   const film = extra.film ? new (await extra.film).Film(ctx, drive, pictures, (await past)!, titles) : null;
-  const pier = film ? null : new (await extra.cinema!).Cinema(ctx, drive, ocean, pictures, titles, four ? four[0].airy(tier === "low") : "");
+  const pier = film ? null : new (await extra.cinema!).Cinema(ctx, drive, ocean, pictures, titles, four ? four[0].airy(tier === "low") : "", studio ? studio[1].stage(tier === "low") : "");
   const cinema: Chapter = (film ?? pier)!;
   await breathe();
   let seasons: Chapter | null = null;
+  let evening: Chapter | null = null;
   if (four && pier) {
     const grown = await four[1].loadTree(tree!, tier === "low", breathe);
     await breathe();
     const s4 = new four[0].Seasons(ctx, pier, drive, grown);
     pier.invite(s4);
     seasons = s4;
+    if (studio) {
+      const hall = await studio[1].loadHall(stage!, breathe);
+      await breathe();
+      drive.u.tShot = { value: drive.shot.texture };
+      const end = new studio[0].Studio(drive.u, ctx, drive.place, hall, (await floors!) as [Texture, Texture]);
+      end.ctxCam = drive.camera;
+      evening = new four[0].Evening(pier, s4, end, [0.09, 0.17, 0.24, 0.31, 0.37, 0.43, 0.48, 0.57, 0.66, 0.78, 0.95]);
+    }
   }
   await breathe();
   make(cinema);
@@ -230,7 +248,8 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   make(rise);
   await breathe();
-  make(sea.contact);
+  const last2 = evening ?? sea.contact;
+  make(last2);
   const slot = (id: string, chapter: Slot["chapter"], into: Slot["into"], shift: number): Slot => ({ id, chapter, into, shift, top: 0, height: 0 });
   engine.slots = [
     slot("about", moon, "flood", 0),
@@ -241,7 +260,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     slot("work", cinema, "cut", 0),
     // The sea closes over the lens at the end of the pier's film.
     slot("experience", rise, seasons ? "cut" : job === "film" ? "lens" : "flood", seasons ? 0 : 0.9),
-    slot("contact", sea.contact, seasons ? "fade" : "drain", -1),
+    slot("contact", last2, evening ? "cut" : seasons ? "fade" : "drain", evening ? 0 : -1),
   ];
   engine.measure();
   engine.resize();

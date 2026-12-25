@@ -4,7 +4,7 @@ import { COMMON, EMBER } from "../drive/glsl";
 import type { U } from "../drive/world";
 import { rng } from "../util";
 import type { Grown } from "./tree";
-import { WIND, YEAR } from "./year";
+import { SKY4, WIND, YEAR } from "./year";
 
 const OVER = { transparent: true, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const;
 
@@ -128,11 +128,7 @@ export function firmament(u: U) {
   const o = new Mesh(tri, new ShaderMaterial({
     uniforms: u, ...OVER, depthWrite: false,
     vertexShader: "varying vec3 vD; uniform mat4 uInv,uCam; void main(){ vec4 q=uInv*vec4(position.xy,1.,1.); vD=(uCam*vec4(q.xyz/q.w,0.)).xyz; gl_Position=vec4(position.xy,.99999,1.); }",
-    fragmentShader: `varying vec3 vD; ${COMMON}${YEAR} float fb(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
-    void main(){ if(uAloft<.002) discard; vec3 d=normalize(vD); vec3 c=dome(d); float o=acos(clamp(dot(d,uS),-1.,1.));
-      // High thin ice clouds, combed by the wind, and one layer of small ones.
-      if(d.y>.01){ vec2 p=d.xz/(d.y+.14); vec2 q=vec2(p.x*.75+p.y*.66,p.y*.75-p.x*.66)*vec2(.55,1.9)+uTime*.003; float n=fb(q+fb(q*.6+3.)*1.6), n2=fb(p*2.3+n*1.2+uTime*.004); float ci=smoothstep(.46,.86,n)*smoothstep(.01,.22,d.y), cu=smoothstep(.56,.80,n2)*smoothstep(.42,.6,n)*smoothstep(.02,.2,d.y); vec3 l=uSunL*(.085+.42*exp(-o*2.6))+mix(uHor,uZen,.35)*.9; c=mix(c,l,ci*.55); c=mix(c,l*1.08,cu*.5); }
-      c+=uSunL*(smoothstep(.0245,.0215,o)*5.+exp(-o*30.)*.55); gl_FragColor=vec4(c,uAloft<.999?uAloft:900.); }`,
+    fragmentShader: `varying vec3 vD; ${COMMON}${YEAR} ${SKY4} void main(){ if(uAloft<.002) discard; gl_FragColor=vec4(sky4(normalize(vD)),uAloft<.999?uAloft:900.); }`,
   }));
   o.frustumCulled = false;
   o.renderOrder = 11;

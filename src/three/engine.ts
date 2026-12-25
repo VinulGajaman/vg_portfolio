@@ -268,7 +268,7 @@ export class Engine {
     if ((b?.into === "lens" || b?.into === "flip") && a) a.chapter.lens?.(this.post.lens);
     this.renderer.setClearColor(0, 0);
     // The water of the opening stays as it is; then the eye opens. The last sea is bright by itself.
-    const open = this.slots[this.slots.length - 1] === (b ?? a) ? 1 - (b ? mix : 1) : ss(0, 0.8, (scrollY - this.slots[0].top) / vh);
+    const open = this.slots[this.slots.length - 1] === (b ?? a) && !(b ?? a)!.chapter.shaded ? 1 - (b ? mix : 1) : ss(0, 0.8, (scrollY - this.slots[0].top) / vh);
     GRADE.uExposure.value = 1 + 0.32 * open;
     GRADE.uLift.value = 0.2 * open;
     GRADE.uFilm.value = open;

@@ -50,6 +50,8 @@ export interface Chapter {
   readonly overlay?: Scene;
   /** Nothing but a full-screen shader: drawn without smoothing of edges, which it does not need. */
   readonly flat?: boolean;
+  /** The last scene, though in the light of all the others. */
+  readonly shaded?: boolean;
   /** Full-screen shaders of its extra passes, so that the driver can make them beforehand. */
   readonly passes?: Material[];
   /** Scenes that it draws by itself in its extra passes. */

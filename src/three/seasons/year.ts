@@ -34,15 +34,22 @@ const light = glide(KEYS.map((k) => k.t), KEYS.map((k) => [k.az, k.el, ...k.sun,
 export const year = (): U => ({
   uFoot: { value: FOOT }, uS: { value: new Vector3(0, 1, 0) }, uSunL: { value: new Color() }, uZen: { value: new Color() }, uHor: { value: new Color() }, uGlowL: { value: new Color() }, uGnd: { value: new Color() },
   uAloft: { value: 0 },
+  /* The large sun of the end: how much of it, its radius, how bright, how soft its edge; and how red. */
+  uEmb: { value: new Vector4(0, 0.023, 1, 0.05) }, uRed: { value: 0 },
   /* Snow, blossom, green, fire, and how much of it has let go. */
   uSnow: { value: 1 }, uBloom: { value: 0 }, uGreen: { value: 0 }, uBurn: { value: 0 }, uLoose: { value: 0 },
   /* The wind: where to (x, z), how strong, and a jolt from the hand. */
   uWind: { value: new Vector4(1, 0, 0.5, 0) }, uAir: { value: 0 },
+  /* The lamps of the studio: how bright the silk and the lenses are on the tree; where from (seasons in the hall). */
+  uStu: { value: new Vector2() }, uStA: { value: new Vector3() }, uStB: { value: new Vector3() }, uStC: { value: new Vector3() },
+  /* The lamp that follows the hand: where, how bright; which way, how wide. */
+  uStH: { value: new Vector4() }, uStD: { value: new Vector4(0, -1, 0, 1) },
   uShM: { value: new Matrix4() }, tSh: { value: null }, uShPx: { value: new Vector2() },
 });
 
 /** What the year looks like at t. */
 export function tell(u: U, t: number) {
+  (u.uEmb.value as Vector4).x = 0;
   const k = light(t);
   const [az, el] = [k[0] * RAD, k[1] * RAD];
   (u.uS.value as Vector3).set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
@@ -57,10 +64,12 @@ export function tell(u: U, t: number) {
 
 /** Needs NOISE and, for `round`, HEAVEN: what the sky gives, and what the sun gives past everything that stands before it. */
 export const YEAR = /* glsl */ `
-uniform vec3 uFoot,uS,uSunL,uZen,uHor,uGlowL,uGnd; uniform float uAloft;
-vec3 dome(vec3 d){ float y=max(d.y,0.), o=acos(clamp(dot(d,uS),-1.,1.)); vec3 c=mix(uHor,uZen,1.-exp(-y*2.1)); c+=uGlowL*(exp(-o*5.5)*.75+exp(-o*1.9)*.30*exp(-y*1.6)); return c; }
+uniform vec3 uFoot,uS,uSunL,uZen,uHor,uGlowL,uGnd; uniform float uAloft,uRed; uniform vec4 uEmb;
+vec3 dome(vec3 d){ float y=max(d.y,0.), o=acos(clamp(dot(d,uS),-1.,1.)); vec3 c=mix(uHor,uZen,1.-exp(-y*2.1)); c+=uGlowL*(exp(-o*5.5)*.75+exp(-o*1.9)*.30*exp(-y*1.6)); if(uEmb.x>0.){ float q=max(o/uEmb.y-.92,0.); vec3 k=mix(vec3(1.,.165,.012),vec3(.92,.085,.006),uRed)*uEmb.z*(.46*exp(-q*1.7)+.105*exp(-q*.5)); c=mix(c,k+uZen*.55+uHor*.10*exp(-y*3.),uEmb.x); } return c; }
 /* All the light that comes from everywhere on to a face that looks along n. */
 vec3 round2(vec3 n){ float y=n.y*.5+.5; vec3 c=mix(uGnd,mix(uHor,uZen,.45),smoothstep(0.,1.,y)); return c+uGlowL*.22*max(dot(n,uS),0.); }
+uniform vec2 uStu; uniform vec3 uStA,uStB,uStC; uniform vec4 uStH,uStD;
+vec3 lamps4(vec3 p,vec3 n){ if(uStu.x+uStu.y<.001) return vec3(0.); vec3 h=vec3(0.); if(uStH.w>.002){ vec3 l=uStH.xyz-p; float q=dot(l,l); l/=sqrt(q); float c=dot(-l,uStD.xyz), x=sqrt(max(1.-c*c,0.))/max(c,.01)/uStD.w; h=vec3(1.,.73,.50)*uStH.w*(.5*exp(-x*x*5.)+.5*smoothstep(1.,.62,x))*max(dot(l,n),0.)*1500./(q+60.); } vec3 a=normalize(uStA-p), b=normalize(uStB-p), c=normalize(uStC-p); return uStu.x*vec3(1.,.775,.585)*(.22+.78*max(dot(n,a)*.7+.3,0.))+uStu.y*vec3(1.,.73,.50)*(max(dot(n,b),0.)+max(dot(n,c),0.)*.8)+h; }
 uniform sampler2D tSh; uniform mat4 uShM; uniform vec2 uShPx;
 float sh1(vec2 p,float z){ return step(z,texture2D(tSh,p).r); }
 /* 1: in the sun. wide: how soft, in points of the map. */
@@ -71,3 +80,12 @@ export const WIND = /* glsl */ `
 uniform vec4 uWind; uniform float uAir;
 vec3 swing(vec3 p){ float r=length(p.xz), k=smoothstep(1.5,9.,r+p.y*.45); k*=k; vec3 d=vec3(uWind.x,0.,uWind.y); float a=uAir*.9+dot(p.xz,uWind.xy)*-.22; float s=(sin(a)+.45*sin(a*2.3+p.x*.4+p.z*.3))*.5; vec3 o=d*k*uWind.z*(.10+.12*s); o.y-=k*uWind.z*.035*(1.+s); o+=vec3(sin(uAir*9.+p.z),cos(uAir*11.+p.x),sin(uAir*10.+p.y))*uWind.w*k*.10; return o; }
 `;
+
+/** Needs YEAR, NOISE and uTime: the whole sky in direction d, its clouds and its sun. */
+export const SKY4 = /* glsl */ `float fb(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
+    vec3 sky4(vec3 d){ vec3 c=dome(d); float o=acos(clamp(dot(d,uS),-1.,1.));
+      // High thin ice clouds, combed by the wind, and one layer of small ones.
+      if(d.y>.01){ vec2 p=d.xz/(d.y+.14); vec2 q=vec2(p.x*.75+p.y*.66,p.y*.75-p.x*.66)*vec2(.55,1.9)+uTime*.003; float n=fb(q+fb(q*.6+3.)*1.6), n2=fb(p*2.3+n*1.2+uTime*.004); float ci=smoothstep(.46,.86,n)*smoothstep(.01,.22,d.y), cu=smoothstep(.56,.80,n2)*smoothstep(.42,.6,n)*smoothstep(.02,.2,d.y); vec3 l=uSunL*(.085+.42*exp(-o*2.6))+mix(uHor,uZen,.35)*.9; c=mix(c,l,ci*.55); c=mix(c,l*1.08,cu*.5); }
+      c+=uSunL*(smoothstep(uEmb.y*1.065,uEmb.y*.935,o)*5.+exp(-o*30.)*.55)*(1.-uEmb.x);
+      // Seen through a long lens: a disc with a darker rim, redder where it stands deeper in the air, with thin bars of cloud before it.
+      if(uEmb.x>0.){ float R=uEmb.y, k=1.-smoothstep(R*(1.-uEmb.w),R*(1.+uEmb.w),o); if(k>0.){ float h=(d.y-uS.y)/R, rim=sqrt(max(1.-min(o/R,1.)*min(o/R,1.),0.)); vec3 s=mix(vec3(1.5,.225,.016),vec3(1.15,.115,.008),smoothstep(.7,-.9,h)); s=mix(s,vec3(.74,.052,.006),uRed*.85)*(.72+.28*rim)*uEmb.z; float bar=smoothstep(.50,.78,vn(vec2(dot(d.xz,vec2(uS.z,-uS.x))/R*1.1+uTime*.012,h*7.+3.)))*smoothstep(.55,-.5,h)*(1.-uEmb.w); s*=1.-.55*bar; c=mix(c,s,k*uEmb.x); } } return c; }`;

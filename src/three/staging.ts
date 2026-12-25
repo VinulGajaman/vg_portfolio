@@ -2,6 +2,7 @@
  * The page is laid out for the scenes before they are built: how many screens each section has and how its copy
  * stands. So a place on the page is the same place before and after, and Back finds it at once.
  */
+import { contactScene } from "./contact-scene";
 import { experienceScene } from "./experience-scene";
 import { expertiseScene } from "./expertise-scene";
 import { DRIVE, FILM, FLIGHT, lengthen, PAPER, SEASONS } from "./script";
@@ -9,7 +10,7 @@ import { workScene } from "./work-scene";
 
 function names() {
   const expert = expertiseScene();
-  return [...(expert === "board" ? [] : [expert]), "drive", "cinema", ...(workScene() === "film" ? ["film"] : []), ...(experienceScene() === "tree" ? ["seasons"] : [])];
+  return [...(expert === "board" ? [] : [expert]), "drive", "cinema", ...(workScene() === "film" ? ["film"] : []), ...(experienceScene() === "tree" ? ["seasons"] : []), ...(contactScene() === "studio" ? ["studio"] : [])];
 }
 
 export function dress() {

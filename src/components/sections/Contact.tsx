@@ -5,7 +5,7 @@
  * clip-path that straightens (U12) with a scrubbed background zoom (U11); right-aligned glass
  * card with the form. Static export: POST JSON to NEXT_PUBLIC_FORM_ENDPOINT, else mailto.
  */
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Reveal } from "@/components/motion/Reveal";
 import { RevealText } from "@/components/motion/RevealText";
 import { ScrollZoom } from "@/components/motion/ScrollZoom";
@@ -14,14 +14,12 @@ import { SlotSwap } from "@/components/motion/SlotSwap";
 import { Eyebrow } from "@/components/ui/Eyebrow";
 import { MediaSlot } from "@/components/ui/MediaSlot";
 import { useMediaMap } from "@/components/providers/MediaProvider";
-import { SubmitButton, type SubmitState } from "@/components/ui/SubmitButton";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import { gsap, onceInView, useMotion } from "@/lib/gsap";
 import { isPlus, SCRUB, SPRING_SAMPLES } from "@/lib/motion-tokens";
 import { contact, mailto, site } from "@/content/site";
+import { useContactForm, type FieldName } from "@/lib/contact-form";
 import { cn } from "@/lib/cn";
-
-type FieldName = keyof typeof contact.fields;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const inputClass =
   "type-input h-[54px] w-full rounded-sm border border-white/30 bg-white/10 p-4 text-ink placeholder:text-white/65 transition-colors duration-200 focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-[invalid=true]:border-error";
@@ -104,9 +102,7 @@ export default function Contact({ overlay = false }: { overlay?: boolean }) {
   const photo = !overlay && (hasBg || hasBgMobile);
   const clipRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<SubmitState>("idle");
-  const [status, setStatus] = useState("");
-  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
+  const { state, status, errors, onSubmit, onInput } = useContactForm();
 
   useMotion(
     ({ reduce }) => {
@@ -146,57 +142,6 @@ export default function Contact({ overlay = false }: { overlay?: boolean }) {
     },
     { scope: sectionRef, dependencies: [photo] },
   );
-
-  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const data = new FormData(form);
-    if (String(data.get("company_website") ?? "")) return; // honeypot
-    const values = {
-      firstName: String(data.get("firstName") ?? "").trim(),
-      lastName: String(data.get("lastName") ?? "").trim(),
-      email: String(data.get("email") ?? "").trim(),
-      message: String(data.get("message") ?? "").trim(),
-    };
-    const next: Partial<Record<FieldName, string>> = {};
-    if (!values.firstName) next.firstName = "Please enter your first name.";
-    if (!values.lastName) next.lastName = "Please enter your last name.";
-    if (!EMAIL_RE.test(values.email)) next.email = "Please enter a valid email address.";
-    if (!values.message) next.message = "Please write a short message.";
-    setErrors(next);
-    const firstInvalid = Object.keys(next)[0];
-    if (firstInvalid) {
-      setStatus("Please check the highlighted fields.");
-      form.querySelector<HTMLElement>(`[name="${firstInvalid}"]`)?.focus();
-      return;
-    }
-
-    const name = `${values.firstName} ${values.lastName}`;
-    if (!contact.endpoint) {
-      const subject = encodeURIComponent(`Portfolio enquiry from ${name}`);
-      const body = encodeURIComponent(`${values.message}\n\n${name}\n${values.email}`);
-      window.open(`${mailto}?subject=${subject}&body=${body}`, "_self");
-      setState("success");
-      setStatus("Your email app should open with the message ready to send.");
-      return;
-    }
-    setState("loading");
-    setStatus("Sending…");
-    try {
-      const res = await fetch(contact.endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ name, ...values }),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      setState("success");
-      setStatus("Thanks, your message was sent. I'll reply by email.");
-      form.reset();
-    } catch {
-      setState("error");
-      setStatus(`Something went wrong. Please try again or email ${site.email}.`);
-    }
-  };
 
   return (
     <section
@@ -247,7 +192,7 @@ export default function Contact({ overlay = false }: { overlay?: boolean }) {
               <p className="type-body text-white/80">{contact.subline}</p>
             </div>
 
-            <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+            <form noValidate onSubmit={onSubmit} onInput={onInput} className="flex flex-col gap-5">
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 <Field name="firstName" error={errors.firstName} />
                 <Field name="lastName" error={errors.lastName} />

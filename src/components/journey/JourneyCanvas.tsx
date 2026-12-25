@@ -10,7 +10,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { gsap, isRestoring, ScrollTrigger } from "@/lib/gsap";
-import { getScrollY } from "@/lib/scroll";
+import { circle, ROUND, type Round } from "@/lib/circle";
+import { getScrollY, lockScroll, scrollToTarget, unlockScroll } from "@/lib/scroll";
 import { useReducedMotion } from "@/lib/hooks";
 import { getUI, subscribeUI } from "@/lib/store";
 import type { Engine } from "@/three/engine";
@@ -50,6 +51,12 @@ function weak() {
   return /intel(?!.*\barc\b)|radeon(\(tm\))?( vega \d+)? graphics|swiftshader|llvmpipe|basic render/i.test(name);
 }
 
+/** Going round: how long the last picture of the world lies over the first one of the page, in seconds; and how long the page is held meanwhile. */
+const OVER = { on: 0.95, back: 0.5 };
+/** So near its end the page is at its end, and so far from it one stands after going back, in screens: the picture no longer changes there. */
+const EDGE = 0.035;
+const BEFORE = 0.08;
+
 /** Longer than this nobody is kept from the copy; the world then comes in behind it. */
 const PATIENCE_MS = 20000;
 
@@ -77,6 +84,8 @@ export function JourneyCanvas() {
     let dead = false;
     let beats: Beat[] = [];
     let visible = false;
+    /** What is written on a board in the world: it lies on it, however the lens sees it. */
+    let sheet: { el: HTMLElement; put: string } | null = null;
     dress();
     const low = () => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 810 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 || weak();
     const world = typeof WebGL2RenderingContext === "undefined" ? null : openWorld(() => (low() ? "low" : "high"), quiet);
@@ -99,10 +108,98 @@ export function JourneyCanvas() {
         const old = beats.find((b) => b.el === el);
         const fill = el.querySelector<HTMLElement>("[data-fill]")?.dataset.fill?.split(",").map(Number);
         const own = (html.classList.contains("flight") && el.dataset.flight) || (html.classList.contains("paper") && el.dataset.paper) || (html.classList.contains("drive") && el.dataset.drive) || (html.classList.contains("film") && el.dataset.film) || (html.classList.contains("seasons") && el.dataset.seasons);
-        const [from, to, edge] = own ? own.split(",").map(Number) : [Number(el.dataset.from), Number(el.dataset.to), Number(el.dataset.edge)];
-        return { el, id: s.id, fill: fill ?? null, from, to, top: r.top + window.scrollY, height: r.height, shown: old?.shown ?? -1, edge };
+        // Places in screens from where the section comes in; its height does not matter then.
+        const sc = el.dataset.screens?.split(",").map((v) => (Number(v) * window.innerHeight) / (r.height + window.innerHeight));
+        const [from, to, edge] = sc ? sc : own ? own.split(",").map(Number) : [Number(el.dataset.from), Number(el.dataset.to), Number(el.dataset.edge)];
+        return { el, id: s.id, fill: (sc ? fill?.map((v) => (v * window.innerHeight) / (r.height + window.innerHeight)) : fill) ?? null, from, to, top: r.top + window.scrollY, height: r.height, shown: old?.shown ?? -1, edge };
       });
+      // While the page is being left, the section can be gone already.
+      const last = circle.on ? document.getElementById("contact") : null;
+      const credits = last?.querySelector("[data-credits]");
+      const tail = last?.querySelector("[data-tail]");
+      if (last && credits && tail) {
+        const r = last.getBoundingClientRect();
+        const at = (el: Element) => (el.getBoundingClientRect().top - r.top) / window.innerHeight;
+        circle.credits = at(credits) - 0.1;
+        circle.tail = at(tail) + 0.35;
+        circle.view = { x: window.innerWidth, y: canvas?.clientHeight || window.innerHeight, hero: document.getElementById("hero")?.offsetHeight || window.innerHeight };
+        circle.end = r.height / window.innerHeight;
+        const el = last.querySelector<HTMLElement>("[data-sheet]");
+        sheet = el && { el, put: sheet?.el === el ? sheet.put : "" };
+        if (el) {
+          // Where it lies by itself, whatever moves it just now.
+          let [x, y] = [0, 0];
+          for (let o: HTMLElement | null = el; o && !o.classList.contains("journey-stage"); o = o.offsetParent as HTMLElement | null) [x, y] = [x + o.offsetLeft, y + o.offsetTop];
+          circle.form = { x, y, w: el.offsetWidth, h: el.offsetHeight };
+        }
+      }
       engine?.measure();
+    };
+
+    /** The page is a circle: its last picture is its first one. While it goes round, the last picture of the world lies over the page and goes away. */
+    let round: { way: Round; at: number; y: number; jumped: boolean } | null = null;
+    /** Only whoever has come round once can go back the other way. */
+    let came = false;
+    const bottom = () => ScrollTrigger.maxScroll(window);
+    const settle = () => {
+      ScrollTrigger.update();
+      // What follows the scroll slowly has arrived at once.
+      for (const t of ScrollTrigger.getAll()) t.getTween?.()?.progress(1);
+    };
+    const go = (way: Round) => {
+      round = { way, at: performance.now(), y: way === "on" ? getScrollY() : bottom() - BEFORE * window.innerHeight, jumped: way === "on" };
+      came = true;
+      lockScroll("circle");
+      window.dispatchEvent(new CustomEvent<Round>(ROUND, { detail: way }));
+      if (canvas) canvas.style.transition = "none";
+      if (way === "on") {
+        scrollToTarget(0, { immediate: true, force: true });
+        settle();
+      }
+    };
+    /** Returns the place that the world shows meanwhile, or null. */
+    const goRound = (y: number) => {
+      if (!circle.on || !engine) return null;
+      if (!round) {
+        if (y < bottom() - EDGE * window.innerHeight || y < window.innerHeight * 4) return null;
+        go("on");
+      }
+      const o = round!;
+      const s = (performance.now() - o.at) / 1000;
+      const k = s / OVER[o.way];
+      // A finger that is still pushing: both pictures have to stay where they are.
+      if (o.way === "on" && y > 0) scrollToTarget(0, { immediate: true, force: true });
+      if (k < 1) {
+        if (canvas) canvas.style.opacity = (o.way === "on" ? 1 - smooth((k - 0.12) / 0.88) : smooth(k)).toFixed(3);
+        return o.y;
+      }
+      if (!o.jumped) {
+        // Everything is covered: now the page may be at its end.
+        o.jumped = true;
+        if (canvas) canvas.style.opacity = "1";
+        scrollToTarget(o.y, { immediate: true, force: true });
+        settle();
+      }
+      round = null;
+      unlockScroll("circle");
+      if (o.way === "on") {
+        // Off the screen first, then ready for the next time.
+        engine.render(getScrollY(), 1 / 60);
+        visible = false;
+        if (canvas) canvas.style.visibility = "hidden";
+      }
+      if (canvas) canvas.style.opacity = "";
+      requestAnimationFrame(() => canvas && (canvas.style.transition = ""));
+      return null;
+    };
+    const backwards = () => circle.on && came && !round && engine && getScrollY() < 1 && !getUI().menuOpen && !getUI().transitioning;
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY < -3 && !e.ctrlKey && backwards()) go("back");
+    };
+    let pulled = 0;
+    const onTouchStart = (e: TouchEvent) => (pulled = e.touches[0].clientY);
+    const onPull = (e: TouchEvent) => {
+      if (backwards() && e.touches[0].clientY - pulled > 26) go("back");
     };
 
     const text = (y: number) => {
@@ -117,7 +214,7 @@ export function JourneyCanvas() {
         if (Math.abs(o - b.shown) < 0.002 && (o > 0) === (b.shown > 0)) continue;
         b.shown = o;
         b.el.style.opacity = o.toFixed(3);
-        b.el.style.transform = `translate3d(0,${((p < (b.from + b.to) / 2 ? 1 : -1) * (1 - o) * 28).toFixed(1)}px,0)`;
+        if (b.el.dataset.still === undefined) b.el.style.transform = `translate3d(0,${((p < (b.from + b.to) / 2 ? 1 : -1) * (1 - o) * 28).toFixed(1)}px,0)`;
         b.el.style.visibility = o > 0.004 ? "visible" : "hidden";
         b.el.style.pointerEvents = o > 0.6 ? "auto" : "none";
       }
@@ -143,9 +240,14 @@ export function JourneyCanvas() {
     let covered = 0;
     let drawn = 0;
     const tick = (_: number, ms: number) => {
+      const over = goRound(getScrollY());
       const y = getScrollY();
       text(y);
-      const on = engine ? engine.render(y, ms / 1000) : false;
+      const on = engine ? engine.render(over ?? y, ms / 1000) : false;
+      if (sheet && sheet.put !== circle.sheet) {
+        sheet.put = circle.sheet;
+        sheet.el.style.transform = sheet.put;
+      }
       if (on !== visible) {
         visible = on;
         if (canvas) canvas.style.visibility = on ? "visible" : "hidden";
@@ -218,7 +320,7 @@ export function JourneyCanvas() {
       tap = null;
     };
     const onTouchMove = (e: TouchEvent) => {
-      if (gripped && e.cancelable) e.preventDefault();
+      if ((gripped || round) && e.cancelable) e.preventDefault();
     };
     const onMenu = (e: Event) => {
       if (gripped) e.preventDefault();
@@ -253,6 +355,9 @@ export function JourneyCanvas() {
     window.addEventListener("pointercancel", onUp);
     window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("contextmenu", onMenu);
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onPull, { passive: true });
     document.addEventListener("focusin", onFocus);
     canvas?.addEventListener("webglcontextlost", onLost);
     const ro = new ResizeObserver(onSize);
@@ -287,6 +392,10 @@ export function JourneyCanvas() {
       window.removeEventListener("pointercancel", onUp);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("contextmenu", onMenu);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onPull);
+      unlockScroll("circle");
       document.removeEventListener("focusin", onFocus);
       canvas?.removeEventListener("webglcontextlost", onLost);
       canvas?.remove();

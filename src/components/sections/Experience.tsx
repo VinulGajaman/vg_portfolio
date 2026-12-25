@@ -2,22 +2,18 @@
 
 /**
  * Experience `#experience` + Education (DESIGN.md §3.9). Scroll-drawn timeline above portvio's
- * pricing shell (two role cards; the current role leads on phone), then education rows.
+ * pricing shell (three role cards; the current role leads on phone).
  */
-import { Fragment, useRef } from "react";
+import { useRef } from "react";
 import { Reveal } from "@/components/motion/Reveal";
-import { RollText } from "@/components/motion/RollText";
 import { Spotlight } from "@/components/motion/Spotlight";
-import { Counter } from "@/components/motion/Counter";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Timeline } from "@/components/ui/Timeline";
-import { Eyebrow } from "@/components/ui/Eyebrow";
-import { Divider } from "@/components/ui/Divider";
 import { Chip } from "@/components/ui/Chip";
 import { PrimaryButton } from "@/components/ui/PrimaryButton";
 import { gsap, onceInView, useMotion } from "@/lib/gsap";
 import { SPRING_SAMPLES } from "@/lib/motion-tokens";
-import { education, experience, roles, timelineNodes, type Role } from "@/content/experience";
+import { experience, roles, timelineNodes, type Role } from "@/content/experience";
 import { ctaLabels } from "@/content/site";
 import { cn } from "@/lib/cn";
 
@@ -130,51 +126,13 @@ export default function Experience() {
             <div
               ref={shellRef}
               id="experience-shell"
-              className="border-overlay grid grid-cols-1 gap-3 rounded-lg bg-surface p-3 md:grid-cols-2"
+              className="border-overlay grid grid-cols-1 gap-3 rounded-lg bg-surface p-3 md:grid-cols-3"
             >
               {roles.map((r) => (
-                <RoleCard key={r.company} role={r} />
+                <RoleCard key={r.dates} role={r} />
               ))}
             </div>
           </Reveal>
-        </div>
-
-        {/* Education */}
-        <div className="mt-[100px]">
-          <Eyebrow className="mb-[30px]">{experience.educationEyebrow}</Eyebrow>
-          <Divider draw />
-          {education.map((e, i) => (
-            <Fragment key={e.degree}>
-              <Reveal
-                data-roll-parent=""
-                className="flex flex-col gap-4 rounded-lg p-[30px] px-3 transition-colors duration-[809ms] ease-spring-layout hover:bg-surface-70 md:flex-row md:items-start md:justify-between md:px-[30px]"
-              >
-                <div className="flex flex-col gap-2">
-                  <h3 className="type-lead text-ink">
-                    {e.degree.split(" ").map((w, j) => (
-                      <span key={j}>
-                        {j > 0 && " "}
-                        <RollText>{w}</RollText>
-                      </span>
-                    ))}
-                  </h3>
-                  <p className="type-body text-ink-soft">
-                    {e.institution} · {e.awardedBy}
-                    {e.note && ` · ${e.note}`}
-                  </p>
-                </div>
-                <p className="type-number shrink-0 text-ink">
-                  <span className="sr-only">{e.years}</span>
-                  <span aria-hidden>
-                    <Counter from={e.yearFrom - 20} to={e.yearFrom} />
-                    {" – "}
-                    {e.yearTo === null ? "NOW" : <Counter from={e.yearTo - 20} to={e.yearTo} />}
-                  </span>
-                </p>
-              </Reveal>
-              <Divider draw reverse={i % 2 === 0} />
-            </Fragment>
-          ))}
         </div>
       </div>
     </section>

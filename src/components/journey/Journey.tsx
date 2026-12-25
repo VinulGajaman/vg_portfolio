@@ -10,8 +10,8 @@ import { skillGroups, stack } from "@/content/stack";
 import { expertise, expertiseRows } from "@/content/expertise";
 import { processSection, processSteps } from "@/content/process";
 import { projects, work } from "@/content/projects";
-import { education, experience, roles } from "@/content/experience";
-import { CINEMA, CLOSING, ENDING, FILM as STRIP, DRIVE, FLIGHT, LENGTH, named, OPENING, PAPER, ROAD } from "@/three/script";
+import { experience, roles } from "@/content/experience";
+import { CINEMA, CLOSING, ENDING, FILM as STRIP, DRIVE, FLIGHT, LENGTH, named, OPENING, PAPER, PERIODS, ROAD, SEASONS, untale } from "@/three/script";
 import { AboutHint } from "./AboutHint";
 import { JourneyCanvas } from "./JourneyCanvas";
 import { Beat, Stage } from "./Stage";
@@ -48,12 +48,40 @@ const road = (a: number, b: number) => [a, b, 0.12].map((s) => (s / (DRIVE + 1))
 /** And for the Work: the pier, and the strip of film. */
 const reel = (a: number, b: number, c = a, d = b) => ({ from: a / (CINEMA + 1), to: b / (CINEMA + 1), edge: 0.16 / (CINEMA + 1), film: [c, d, 0.16].map((x) => (x / (STRIP + 1)).toFixed(4)).join(",") });
 
+/** One tree, four seasons; by the clock of the year. */
+const turn = (a: number, b: number) => [untale(a), untale(b), 0.12].map((s) => (s / (SEASONS + 1)).toFixed(4)).join(",");
+/** While its letters come, and while they go. */
+const risen = ([a, b]: [number, number]) => [untale(a) + 0.02, untale(a) + 0.6, untale(b) - 0.34, untale(b)].map((s) => (s / (SEASONS + 1)).toFixed(4)).join(",");
+/** Every letter on its own: how it comes and goes is the season's business (globals.css). */
+const Letters = ({ text }: { text: string }) => {
+  let i = 0;
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="letters" style={{ ["--n" as string]: text.length }}>
+        {text.split(" ").map((w, k) => (
+          <Fragment key={k}>
+            {k > 0 && " "}
+            <span className="whitespace-nowrap">
+              {[...w].map((c, j) => (
+                <span key={j} className="letter" style={{ ["--i" as string]: i++ }}>
+                  {c}
+                </span>
+              ))}
+            </span>
+          </Fragment>
+        ))}
+      </span>
+    </>
+  );
+};
+
 /** What the hand can do there, and while which words are lit one after the other. */
 const HINTS: [number, number][] = [[1.75, 3.1], [4.35, 5.75]];
 const say = ([a, b]: [number, number]) => [a + 0.2, a + (b - a) * 0.68].map((s) => (s / (DRIVE + 1)).toFixed(4)).join(",");
 
 /** Titles are kept in capitals; where they are set in small letters these keep theirs. */
-const NAMES: Record<string, string> = { ai: "AI", devops: "DevOps", web3: "Web3" };
+const NAMES: Record<string, string> = { i: "I", ai: "AI", devops: "DevOps", web3: "Web3" };
 const calm = (t: string) => {
   const s = t.toLowerCase().replace(/[a-z0-9]+/g, (w) => NAMES[w] ?? w);
   const words = (s[0].toUpperCase() + s.slice(1)).split(" ");
@@ -70,14 +98,6 @@ export function Journey() {
   const media = getMediaMap();
   const cv = media["cv-pdf"];
   const words = about.statement.map((s) => s.text).join("").split(" ");
-  const [dms, legends] = roles;
-  const [msc, bsc] = education;
-  const periods = [
-    { key: "bsc", when: bsc.years, title: bsc.degree, where: bsc.institution, note: bsc.awardedBy, bullets: [] as string[] },
-    { key: "dms", when: dms.dates, title: dms.role, where: dms.company, note: "", bullets: dms.bullets.slice(0, 4) },
-    { key: "msc", when: msc.years, title: msc.degree, where: msc.institution, note: [msc.awardedBy, msc.note].filter(Boolean).join(" · "), bullets: [] },
-    { key: "cl", when: legends.dates, title: legends.role, where: legends.company, note: "", bullets: legends.bullets.slice(0, 4) },
-  ];
   return (
     <>
       <JourneyCanvas />
@@ -219,20 +239,31 @@ export function Journey() {
       </Stage>
 
       <Stage id="experience" labelledBy="experience-title" screens={LENGTH.experience}>
-        <Beat from={0.13} to={0.83} className="journey-beat--head">
+        <Beat from={0.13} to={0.83} seasons={turn(5.55, 11.25)} className="journey-beat--head">
           <h2 id="experience-title" className="type-ui text-white/85">
             <span className="text-accent">{experience.eyebrow}</span>
             <span aria-hidden> / </span>
             {experience.title.join(" ")}
           </h2>
         </Beat>
-        {periods.map((e, i) => (
-          <Beat key={e.key} from={i === 0 ? 0.13 : (i + 1) / 6 - 0.02} to={(i + 2) / 6 - 0.012}>
-            <p className="type-ui text-accent">{e.when}</p>
-            <h3 className="journey-title mt-3">{e.title}</h3>
-            <p className="type-lead mt-3 text-white/90">{e.where}</p>
-            {e.note && <p className="type-body mt-2 text-white/70">{e.note}</p>}
-            {e.bullets.length > 0 && <List items={e.bullets} />}
+        {/* Only on the rock with the tree: under the title in the snow. */}
+        <Beat from={0} to={0} seasons={turn(...PERIODS[0])} className="season season--0">
+          <p aria-hidden data-fill={risen(PERIODS[0])} className="season-in journey-title">
+            <Letters text={experience.title.join(" ").replace(/\S+/g, (w, at) => (at === 0 || w[0] === "I" && w[1] === "'" ? w[0] + w.slice(1).toLowerCase() : w.toLowerCase()))} />
+          </p>
+        </Beat>
+        {roles.map((e, i) => (
+          <Beat key={e.dates} from={i === 0 ? 0.13 : 1 / 6 + (i * 2) / 9 - 0.02} to={1 / 6 + ((i + 1) * 2) / 9 - 0.012} seasons={turn(...PERIODS[i + 1])} className={`season season--${i + 1}`}>
+            <div className="season-in" data-fill={risen(PERIODS[i + 1])}>
+              <h3 className="journey-title">
+                <Letters text={e.role} />
+              </h3>
+              <div className="season-line mt-3">
+                <p className="type-lead text-white/90">{e.company}</p>
+                <span aria-hidden className="season-rule" />
+                <p className="type-lead text-accent">{e.dates}</p>
+              </div>
+            </div>
           </Beat>
         ))}
       </Stage>

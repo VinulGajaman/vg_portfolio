@@ -64,7 +64,9 @@ const UP = `${HEAD} uniform sampler2D t; uniform vec2 px;
 void main(){ vec3 c=vec3(0.); c+=texture(t,vUv+vec2(-2.*px.x,0.)).rgb+texture(t,vUv+vec2(2.*px.x,0.)).rgb+texture(t,vUv+vec2(0.,2.*px.y)).rgb+texture(t,vUv-vec2(0.,2.*px.y)).rgb;
  c+=2.*(texture(t,vUv+px).rgb+texture(t,vUv-px).rgb+texture(t,vUv+vec2(px.x,-px.y)).rgb+texture(t,vUv+vec2(-px.x,px.y)).rgb); o=vec4(c/12.,1.); }`;
 /** The light of the whole picture, one for everything that is drawn. */
-export const GRADE = { uExposure: { value: 1 }, uLift: { value: 0 }, uFilm: { value: 0 }, uFilmA: { value: new Vector4(0.66, 1, 0.45, 0.72) } };
+/** The look of the film, which a scene may change for its own frames. */
+export const FILM_A = new Vector4(0.66, 1, 0.45, 0.72);
+export const GRADE = { uExposure: { value: 1 }, uLift: { value: 0 }, uFilm: { value: 0 }, uFilmA: { value: FILM_A.clone() } };
 /** Scene light → what the screen shows; v: place on the screen, 0…1. */
 export const TONE = `uniform float uAspect,uExposure,uLift,uFilm; uniform vec4 uFilmA;
 vec3 aces(vec3 v){ v*=.6; const mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777); const mat3 b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);

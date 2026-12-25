@@ -43,6 +43,8 @@ export interface Chapter {
   release?(): void;
   /** First frame after being away. */
   enter?(p: number): void;
+  /** First frame without it. */
+  leave?(): void;
   dispose?(): void;
   /** Fine print, drawn over the finished picture with every pixel of the screen. */
   readonly overlay?: Scene;

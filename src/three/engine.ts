@@ -3,7 +3,7 @@
  * Only the current chapter is simulated and drawn, plus its neighbour during a handover.
  */
 import { NoToneMapping, PerspectiveCamera, SRGBColorSpace, Vector2, WebGLRenderer, type Object3D } from "three";
-import { Fullscreen, GRADE, Post, type Handover } from "./post";
+import { FILM_A, Fullscreen, GRADE, Post, type Handover } from "./post";
 import type { Chapter, Ctx, JourneyEvent, Pointer } from "./types";
 import { toStory } from "./script";
 import { clamp, damp, ss } from "./util";
@@ -215,12 +215,14 @@ export class Engine {
   render(scrollY: number, dt: number): boolean {
     const vh = window.innerHeight;
     if (!this.slots.length || scrollY + vh <= this.slots[0].top || scrollY >= this.end) {
+      for (const s of this.lastSeen) s.chapter.leave?.();
       this.lastSeen.clear();
       return false;
     }
     const step = Math.min(dt, 0.05);
     this.time += step;
     this.frames++;
+    GRADE.uFilmA.value.copy(FILM_A);
     const p = this.pointer;
     const ox = p.x;
     const oy = p.y;
@@ -241,6 +243,7 @@ export class Engine {
     const a = intro || cut ? null : this.slots[i];
     const b = intro ? this.slots[0] : mix > 0 ? next : null;
     const seen = new Set<Slot>();
+    for (const s of this.lastSeen) if (s !== a && s !== b) s.chapter.leave?.();
     this.renderer.info.reset();
     // Sharpness changes only where one scene gives way to another.
     const fits = [a, b].flatMap((s) => (s ? [this.fit(s)] : []));
@@ -351,6 +354,7 @@ export class Engine {
         if (this.tried < 2500) this.try(s);
         await rest();
       }
+      s.chapter.leave?.();
       culled.forEach((o) => (o.frustumCulled = true));
       drawn();
     }

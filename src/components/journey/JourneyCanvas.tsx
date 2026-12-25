@@ -53,7 +53,7 @@ function weak() {
 /** Longer than this nobody is kept from the copy; the world then comes in behind it. */
 const PATIENCE_MS = 20000;
 
-type Beat = { el: HTMLElement; id: string; fill: [number, number] | null; from: number; to: number; top: number; height: number; shown: number; edge: number };
+type Beat = { el: HTMLElement; id: string; fill: number[] | null; from: number; to: number; top: number; height: number; shown: number; edge: number };
 
 export function JourneyCanvas() {
   const ref = useRef<HTMLDivElement>(null);
@@ -97,8 +97,8 @@ export function JourneyCanvas() {
         const s = el.closest("section")!;
         const r = s.getBoundingClientRect();
         const old = beats.find((b) => b.el === el);
-        const fill = el.querySelector<HTMLElement>("[data-fill]")?.dataset.fill?.split(",").map(Number) as [number, number] | undefined;
-        const own = (html.classList.contains("flight") && el.dataset.flight) || (html.classList.contains("paper") && el.dataset.paper) || (html.classList.contains("drive") && el.dataset.drive) || (html.classList.contains("film") && el.dataset.film);
+        const fill = el.querySelector<HTMLElement>("[data-fill]")?.dataset.fill?.split(",").map(Number);
+        const own = (html.classList.contains("flight") && el.dataset.flight) || (html.classList.contains("paper") && el.dataset.paper) || (html.classList.contains("drive") && el.dataset.drive) || (html.classList.contains("film") && el.dataset.film) || (html.classList.contains("seasons") && el.dataset.seasons);
         const [from, to, edge] = own ? own.split(",").map(Number) : [Number(el.dataset.from), Number(el.dataset.to), Number(el.dataset.edge)];
         return { el, id: s.id, fill: fill ?? null, from, to, top: r.top + window.scrollY, height: r.height, shown: old?.shown ?? -1, edge };
       });
@@ -111,6 +111,8 @@ export function JourneyCanvas() {
         const p = toStory(b.id, (y + vh - b.top) / (b.height + vh));
         // Words that light up one after the other as the page moves.
         if (b.fill && p > b.from - 0.1 && p < b.to + 0.1) b.el.style.setProperty("--fill", Math.min(1, Math.max(0, (p - b.fill[0]) / (b.fill[1] - b.fill[0]))).toFixed(3));
+        // The third and fourth number: while they leave again.
+        if (b.fill?.[3] && p > b.from - 0.1 && p < b.to + 0.1) b.el.style.setProperty("--gone", Math.min(1, Math.max(0, (p - b.fill[2]) / (b.fill[3] - b.fill[2]))).toFixed(3));
         const o = smooth((p - b.from) / b.edge) * smooth((b.to - p) / b.edge);
         if (Math.abs(o - b.shown) < 0.002 && (o > 0) === (b.shown > 0)) continue;
         b.shown = o;

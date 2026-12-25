@@ -84,8 +84,11 @@ const vec4 cCrag[${CRAGS.length}]=vec4[${CRAGS.length}](${CRAGS.map((c) => `vec4
 float crags(vec3 o,vec3 d,float rough){ float s=0.; float l=length(d.xz)+1e-4; vec2 h=d.xz/l; for(int i=0;i<${CRAGS.length};i++){ vec4 C=cCrag[i]; vec2 L=C.xy-o.xz; float t=dot(L,h); if(t<=0.) continue; float x=abs(L.x*h.y-L.y*h.x), y=o.y+d.y/l*t, w=.3+rough*t; s=max(s,smoothstep(w,-w,x-C.z*(.92-.62*y/C.w))*smoothstep(w,-w,y-C.w)*exp(-t*.0035)); } return s; }
 `;
 
+/** The tall one behind the last row: another rock may take its place. */
+export const TALL = 8;
+
 /** Weathered by the sea: steep, in steps, cut by clefts, broader at the foot. */
-export function crags(low: boolean) {
+export function crags(low: boolean, skip = -1) {
   const h = (x: number, y: number, z: number) => {
     const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
     return s - Math.floor(s);
@@ -106,6 +109,7 @@ export function crags(low: boolean) {
   const ix: number[] = [];
   // Every tall one has a shoulder, and a stump that the sea has left of a third.
   const parts = CRAGS.flatMap(([x, z, R, H], q) => {
+    if (q === skip) return [];
     const a = h(q, 3, 5) * Math.PI * 2;
     const main = [x, z, R, H, q * 13.7];
     if (H < 18) return [main];

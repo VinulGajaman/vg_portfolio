@@ -1473,6 +1473,185 @@ html:not(.drive) .drive-hint {
     inset: 128px auto auto 50%;
   }
 }
+/* One tree, four seasons: the years stand in the clouds. The words are title cards of a film: a job, a name, a date, and much air round them. */
+.season--0 {
+  display: none;
+}
+.seasons .season--0 {
+  display: block;
+}
+.seasons #experience {
+  --screens: 15 !important;
+}
+.seasons #experience .journey-beat::before {
+  display: none;
+}
+/* The title in the snow says it already; it stays for those who listen. */
+.seasons #experience .journey-beat--head {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.seasons #experience .season :is(.journey-title, .type-lead) {
+  margin: 0;
+  color: #1c0d07;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  text-transform: none;
+}
+.seasons .season .journey-title {
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+/* The letters. --x: how far this one has come, --y: how far it has gone; one after the other. */
+.seasons .season .letter {
+  --x: clamp(0, calc((var(--fill, 1) * (var(--n) + 9) - var(--i)) / 9), 1);
+  --y: clamp(0, calc((var(--gone, 0) * (var(--n) + 9) - var(--i)) / 9), 1);
+  --o: calc(1 - var(--x));
+  /* It arrives softly. */
+  --e: calc(var(--o) * var(--o));
+  --f: calc(var(--y) * var(--y));
+  display: inline-block;
+  opacity: calc(var(--x) * (1 - var(--y)));
+  will-change: transform, opacity;
+}
+/* Snow: it comes down turning, and melts into the ground. */
+.seasons .season--0 .letter {
+  transform: translate(calc(var(--e) * 0.35em), calc(var(--e) * -1.5em + var(--f) * 0.55em)) rotate(calc(var(--e) * 34deg)) scaleY(calc(1 - var(--f) * 0.85));
+  transform-origin: 50% 100%;
+}
+/* Blossom: petals on the wind, that lie down as letters, and are taken along again. */
+.seasons .season--1 .letter {
+  transform: translate(calc(var(--e) * 3.4em + var(--f) * -2.6em), calc(var(--e) * -1.3em + var(--f) * -1.1em)) rotate(calc(var(--e) * 130deg + var(--f) * -100deg)) scale(calc(1 - var(--e) * 0.75 - var(--f) * 0.6));
+}
+/* Green: they grow out of the line they stand on. */
+.seasons .season--2 .letter {
+  transform: skewX(calc(var(--e) * -26deg)) scale(calc(1 - var(--e) * 0.35), calc(1 - var(--e) - var(--f)));
+  transform-origin: 50% 88%;
+}
+/* Fire: sparks that rise and cool down to ink; the storm takes them with the leaves. */
+.seasons #experience .season--3 .letter {
+  color: color-mix(in oklab, #ff6a12 calc((var(--o) + var(--y)) * 130%), #1c0d07);
+  transform: translate(calc(var(--e) * -0.4em + var(--f) * 4.2em), calc(var(--e) * 1.5em + var(--f) * -1.2em)) rotate(calc(var(--e) * -40deg + var(--f) * 150deg)) scale(calc(1 - var(--e) * 0.6 - var(--f) * 0.5));
+}
+/* The line under it: the name, a thin stroke that draws itself, the date. */
+.seasons .season .season-line {
+  --x: clamp(0, calc(var(--fill, 1) * 2.6 - 1.4), 1);
+  display: flex;
+  align-items: center;
+  gap: 1.1em;
+  margin: 0;
+  opacity: calc(var(--x) * (1 - var(--gone, 0)));
+}
+.seasons .season .type-lead {
+  letter-spacing: calc(-0.018em + (1 - var(--x)) * 0.16em);
+  white-space: nowrap;
+}
+.seasons .season-rule {
+  flex: none;
+  height: 1px;
+  background: rgb(28 13 7 / 0.55);
+  transform: scaleX(calc(var(--x) * (1 - var(--gone, 0))));
+}
+@media (min-aspect-ratio: 1/1) {
+  .seasons #experience .season {
+    --t: min(1vw, 1.78vh);
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+  }
+  .seasons .season-in {
+    position: absolute;
+  }
+  .seasons .season .journey-title {
+    font-size: calc(var(--t) * 5);
+  }
+  .seasons .season .type-lead {
+    font-size: clamp(12px, calc(var(--t) * 1.25), 28px);
+    line-height: 1.4;
+  }
+  .seasons .season-line {
+    font-size: clamp(10px, var(--t), 22px);
+  }
+  .seasons .season-rule {
+    width: calc(var(--t) * 5);
+  }
+  /* Snow: one wide line on the white, in the middle. */
+  .seasons .season--0 .season-in {
+    inset: auto 0 9vh;
+    font-size: calc(var(--t) * 3);
+    text-align: center;
+  }
+  /* Blossom: at the left, over its year. */
+  .seasons .season--1 .season-in {
+    inset: 16vh auto auto 4vw;
+  }
+  .seasons .season--1 .journey-title {
+    width: 5.5em;
+  }
+  .seasons .season .season-line {
+    margin-top: calc(var(--t) * 1.7);
+  }
+  .seasons .season--1 .season-line {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: calc(var(--t) * 0.9);
+  }
+  .seasons .season--1 .season-rule {
+    transform-origin: 0 0;
+  }
+  /* Green: at the right edge, under its year. */
+  .seasons .season--2 .season-in {
+    inset: 46vh 4vw auto auto;
+    display: grid;
+    justify-items: end;
+    text-align: right;
+  }
+  .seasons .season--2 .journey-title {
+    width: 7.2em;
+  }
+  .seasons .season--2 .season-line {
+    justify-content: flex-end;
+  }
+  /* Fire: the tree stands between the words. */
+  .seasons .season--3 .season-in {
+    inset: 21vh 4vw auto;
+  }
+  .seasons .season--3 .letters,
+  .seasons .season--3 .season-line {
+    display: flex;
+    justify-content: space-between;
+  }
+  .seasons .season--3 .season-rule {
+    display: none;
+  }
+}
+@media not all and (min-aspect-ratio: 1/1) {
+  .seasons #experience .season {
+    inset: 15svh var(--gutter) auto;
+    text-align: center;
+  }
+  .seasons .season .journey-title {
+    font-size: clamp(36px, 11.8vw, 88px);
+  }
+  .seasons .season--0 .journey-title {
+    font-size: clamp(24px, 7.4vw, 56px);
+  }
+  .seasons .season .season-line {
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 18px;
+  }
+  .seasons .season .type-lead {
+    font-size: clamp(14px, 4.1vw, 26px);
+    line-height: 1.4;
+  }
+  .seasons .season-rule {
+    width: 56px;
+  }
+}
 /* The Work: titles are light in the air (three/cinema/words.ts); here is only the small print, set like the credits of a film. */
 .cinema #work .journey-beat::before,
 .cinema #work .reel .journey-title {

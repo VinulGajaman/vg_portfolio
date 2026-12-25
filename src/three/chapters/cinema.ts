@@ -8,7 +8,7 @@
  */
 import {
   BufferGeometry, Float32BufferAttribute, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, NoBlending, Quaternion, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget,
-  type Material, type Matrix3, type Object3D,
+  type Material, type Matrix3, type Object3D, type WebGLRenderer,
 } from "three";
 import { bearing, ENDING, LAST, lensAt, SHEETS, STOP, THROUGH } from "../cinema/path";
 import type { Pictures } from "../cinema/pictures";
@@ -16,6 +16,7 @@ import { CAUSTIC, COUNT, SHEET, TRACE } from "../cinema/trace";
 import { Caustic } from "../cinema/caustic";
 import { BOXED, SHOWN } from "../cinema/lens";
 import { Words, WRITTEN, type Place } from "../cinema/words";
+import { TALL } from "../cinema/afloat";
 import { DECK, RING, world } from "../cinema/world";
 import { NEAR } from "../drive/car";
 import { CLOUDS, COMMON, EMBER, HEAVEN } from "../drive/glsl";
@@ -37,6 +38,21 @@ const AWAY = 1.95;
 const POWER = 2.3;
 /** A finger sees one picture after the other, a mouse the whole row. */
 const TOUCH = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+/** Whoever goes on from the last picture with the same lens, in the same place. */
+export type Pilot = {
+  /** Things of its own that stand in this world. */
+  guests: Object3D[];
+  /** Those of them that are seen from far away, too. */
+  far: Object3D[];
+  /** After the lens has been set for s: may lead it elsewhere. */
+  steer(s: number, dt: number, first: boolean): void;
+  /** Before the world is drawn. */
+  before(r: WebGLRenderer, w: number, h: number): void;
+  /** The sea can no longer be seen. */
+  readonly away: boolean;
+  /** Over the clouds: nothing of the pier can be seen any more. */
+  readonly high: boolean;
+};
 const mod = (a: number, n: number) => ((a % n) + n) % n;
 
 export class Cinema implements Chapter {
@@ -57,11 +73,19 @@ export class Cinema implements Chapter {
   private readonly when = [OPENING, ...Array.from({ length: COUNT }, (_, i) => named(i)), CLOSING];
   private place: Place = { from: 0, to: 0, at: new Vector3(), right: new Vector3(), up: new Vector3() };
   private water: ReturnType<typeof world>;
+  /** All that belongs to the sea. */
+  readonly floor: Object3D[];
+  private built: Object3D[];
   private caustic: Caustic;
   private dust: Mesh;
   private ripples: Ripples;
-  private at = 0;
+  /** Where it is, in screens. */
+  at = 0;
   private fresh = true;
+  private ran = -1;
+  /** How the picture was moved to make room for the words: enlarged, x, y in pixels. */
+  readonly framed = new Vector3(1, 0, 0);
+  pilot: Pilot | null = null;
   private wheel = 0;
   private side = 0;
   private seen = 0;
@@ -95,7 +119,7 @@ export class Cinema implements Chapter {
   private warm = new Float32Array(COUNT);
   private names: ReturnType<Words["write"]>;
 
-  constructor(private ctx: Ctx, private drive: Drive, private ocean: Ocean, private pictures: Pictures, titles: string[][]) {
+  constructor(private ctx: Ctx, private drive: Drive, private ocean: Ocean, private pictures: Pictures, titles: string[][], airy = "") {
     const low = ctx.tier === "low";
     const { u } = drive;
     this.u = u;
@@ -120,11 +144,13 @@ export class Cinema implements Chapter {
     }));
     sky.renderOrder = 10;
     sky.frustumCulled = false;
-    this.water = world(u, low);
+    this.water = world(u, low, airy ? TALL : -1);
     this.dust = specks(u, low);
+    this.floor = [...this.water.group.children, sky, this.dust];
     const w = this.water;
     const solid = w.group.children.filter((o) => !([w.walls, w.mask, w.rain, w.drops, w.sea, w.off, w.spray] as Object3D[]).includes(o));
     this.all.add(...[...w.group.children], drive.lights.pier, sky, this.dust);
+    this.built = [...solid, drive.lights.pier];
     drive.pier2 = { all: this.all, solid: new Set([...solid, drive.lights.pier]), sea: w.sea, air: new Set([w.off, w.spray]) };
     this.all.children.forEach((o) => (o.frustumCulled = false));
     this.words = new Words(titles, low);
@@ -147,17 +173,18 @@ export class Cinema implements Chapter {
     const pass = (fragmentShader: string) => new ShaderMaterial({ uniforms: p, vertexShader: vs, fragmentShader, depthTest: false, depthWrite: false, blending: NoBlending });
     const N = low ? 10 : 18;
     // The damp air: fog, the balls of light round the lanterns, the headlights, the picture on its way to the water, spray at its foot. And how much of the light of the sky every corner gets.
-    this.mMist = pass(`varying vec2 v; varying vec3 vD; uniform sampler2D t; uniform vec4 uLw[${HAZY}],uBeam; uniform vec3 uLamp; uniform float uFog,uFlow,uAo,uClear; uniform vec4 uFrom; ${COMMON}${TRACE}${CAUSTIC}${FLARE}
+    this.mMist = pass(`varying vec2 v; varying vec3 vD; uniform sampler2D t; uniform vec4 uLw[${HAZY}],uBeam; uniform vec3 uLamp; uniform float uFog,uFlow,uAo,uClear; uniform vec4 uFrom; ${COMMON}${TRACE}${CAUSTIC}${FLARE}${airy}
       float bank(vec3 p){ p.xz=vec2(uFrom.x*p.x+uFrom.y*p.z+uFrom.z,-uFrom.y*p.x+uFrom.x*p.z+uFrom.w); return vn(p.xz*.035+vec2(uTime*.05,p.y*.05))*.65+vn(p.xz*.11-uTime*.04+p.y*.12)*.35; }
       /* A place on the picture as it comes from the lamp through q. */
       vec3 ray1(vec3 q,int i){ vec3 R=vec3(uWR[i].x,0.,uWR[i].y), n=vec3(-R.z,0.,R.x), a=q-uLamp; float t=dot(uWP[i].xyz-uLamp,n)/min(dot(a,n),-1e-3); if(t<1.) return vec3(0.); vec3 h=uLamp+a*t-uWP[i].xyz; float ca=caus(vec2(dot(h,R),h.y)*.42,2.); return (.25+.8*ca*ca)*pic(uWP[i].w,onpic(vec2(dot(h,R),h.y),uWH[i].z),4.2,.02)*min(t*t,90.); }
       void main(){ vec3 d=normalize(vD); float z=texture2D(t,v).a; float T=min(z,520.); ivec2 b4=ivec2(gl_FragCoord.xy)&3; float j=(float(((b4.x^b4.y)&1)*8+(b4.y&1)*4+(((b4.x^b4.y)>>1)&1)*2+((b4.y>>1)&1))+.5)/16.;
         float H=24., y0=uEye.y/H, k=d.y/H; float fall=abs(k*T)<1e-3?T:(1.-exp(-k*T))/k; float base=mix(.0105,.0075,uDawn)*exp(-y0)*clamp(fall,0.,4000.);
-        float n=0.; for(int i=0;i<4;i++){ float s=min(T,150.)*(float(i)+j)*.25; vec3 q=uEye+d*s; n+=bank(q); } n=n*.25; base*=mix(.35,1.75,smoothstep(.25,.75,n)); base*=mix(1.,.45,smoothstep(520.,880.,z))*(1.-.7*uClear*(1.-smoothstep(95.,170.,z))); base+=uFog*min(z,200.);
+        float n=0.; for(int i=0;i<4;i++){ float s=min(T,150.)*(float(i)+j)*.25; vec3 q=uEye+d*s; n+=bank(q); } n=n*.25; base*=mix(.35,1.75,smoothstep(.25,.75,n)); base*=mix(1.,.45,smoothstep(520.,880.,z))*(1.-.7*uClear*(1.-smoothstep(95.,170.,z))); base+=uFog*min(z,200.);${airy ? " base*=1.-uAloft;" : ""}
         float tr=exp(-base); vec3 c=haze(d)*(1.-tr)*1.12;
         for(int i=0;i<${low ? 12 : HAZY};i++){ if(uLw[i].w<.002) continue; vec3 L=uLw[i].xyz-uEye; float b=dot(L,d); float h2=max(dot(L,L)-b*b,0.)+.030, h=sqrt(h2); float I=(atan((T-b)/h)+atan(b/h))/h; c+=${EMBER}*uLw[i].w*I*.0105*(.6+.8*n)*exp(-length(L)*(.006+uFog*.7)); }
         float M=min(T,64.); if(uHead>.001) for(int i=0;i<${low ? 8 : 12};i++){ float x=(float(i)+j)/${low ? "8." : "12."}; float s=M*x*x*x; vec3 q=uEye+d*s; c+=min(beams(q),vec3(26.,17.,9.))*vec3(1.,.82,.60)*3.*M*x*x*${low ? "(1./8.)" : "(1./12.)"}*.00080*(.35+1.3*bank(q*1.7))*exp(-s*uFog); }
         c+=flare(d,T);
+${airy ? "c+=airy(d,T,j);" : ""}
         // The picture in the air, and the cloud that every sheet throws up.
         if(uN>0){ M=min(T,130.); int bi=int(uBeam.x+.5); for(int i=0;i<${N};i++){ float x=(float(i)+j)/${N}.; float s=M*x*x, w=2.*M*x/${N}.; vec3 q=uEye+d*s; if(uBeam.y>.002) c+=ray1(q,bi)*uBeam.y*(.4+1.2*bank(q*1.3+vec3(0.,uTime*.1,0.)))*w*.00022*exp(-s*uFog);
           for(int m=0;m<2;m++){ int l=m==0?int(uBeam.z+.5):int(uBeam.w+.5); if(m==1&&uBeam.w==uBeam.z) break; vec4 S=uWS[l]; if(S.x<.02) continue; vec3 R=vec3(uWR[l].x,0.,uWR[l].y), n1=vec3(-R.z,0.,R.x), e=q-uWP[l].xyz; float k1=uWH[l].z, a=dot(e,n1), b=max(abs(dot(e,R))-15.*k1,0.), up=max(q.y,0.); float den=exp(-abs(a)/(2.2*k1)-b*.35/k1)*(exp(-up/(1.9*k1))*1.2+.30*exp(-pow((up-uWP[l].y-uWR[l].w*S.x-.3)/(1.5*k1),2.)))*min(S.x*2.,1.)*(1.5-S.y*.7); if(den<.004) continue; den*=.35+1.3*vn(q.xz*.55+vec2(uFlow*.3,q.y*.7-uFlow*.5)); vec3 li=pic(uWP[l].w,vec2(clamp(onpic(vec2(dot(e,R),up),k1).x,.1,.9),.3),6.5,.3)*uWR[l].z*.55+haze(d)*.75+.02; float o=1.-exp(-den*w*.16); c+=li*o*tr*1.0; tr*=1.-o; } } }
@@ -182,13 +209,29 @@ export class Cinema implements Chapter {
     this.fresh = true;
   }
 
+  /** Takes on what stands there and goes on from its last picture. */
+  invite(pilot: Pilot) {
+    this.pilot = pilot;
+    pilot.guests.forEach((o) => {
+      o.visible = false;
+      this.all.add(o);
+    });
+    pilot.far.forEach((o) => this.drive.pier2?.solid.add(o));
+  }
+
   update(goal: number, dt: number, time: number) {
+    this.run(goal * (CINEMA + 1), dt, time);
+  }
+
+  /** goal in screens; past its own end it is the pilot that leads the lens. */
+  run(goal: number, dt: number, time: number) {
     const { u, ctx, camera: cam, drive, a, b, c } = this;
     const { car } = drive;
     const { pointer, portrait, size } = ctx;
-    const first = this.fresh;
+    // Handed over and back in the middle of a shot: nothing starts anew.
+    const first = this.fresh && !(this.pilot && goal > 11 && this.at > 11 && time - this.ran < 0.3 && time >= this.ran);
     this.fresh = false;
-    goal *= CINEMA + 1;
+    this.ran = time;
     // Straight out of the drive: everything goes on from where it is there.
     const goes = first && drive.on && goal < 0.8;
     if (goes) this.at = clamp(drive.at - DRIVE, -0.35, 0.8);
@@ -196,7 +239,7 @@ export class Cinema implements Chapter {
     // As long as the car is on its way, everything keeps to the car, and that follows the scroll with its own weight.
     const { shore } = drive;
     if (first && !goes) shore.locked = false;
-    const s = lerp(shore.follow(DRIVE + this.at, dt, first && !goes) - DRIVE, this.at, ss(1.9, 3.2, this.at));
+    const s = lerp(shore.follow(DRIVE + Math.min(this.at, 15), dt, first && !goes) - DRIVE, this.at, ss(1.9, 3.2, this.at));
     drive.on = false;
     for (const o of [car.group, car.glass]) if (o.parent !== this.all) this.all.add(o);
     car.group.visible = car.glass.visible = drive.lights.pier.visible = true;
@@ -277,9 +320,11 @@ export class Cinema implements Chapter {
     u.uOpen.value = Math.min(dt, 0.034) * 0.26 * ss(1.6, 1.0, s);
     (u.uVel.value as Vector3).set(0, 0, -this.seen);
 
+    if (this.pilot) for (const o of this.floor) o.visible = true;
     this.choose(s, px, py, portrait, dt, first);
     this.stage(s, portrait);
     this.view(s, px, py, aspect, portrait, first);
+    this.pilot?.steer(s, dt, first);
     this.lights();
     this.hand(s, px, py, dt);
 
@@ -314,6 +359,8 @@ export class Cinema implements Chapter {
     this.water.off.visible = this.water.spray.visible = (u.uPour.value as number) > 0;
     // As long as the island is there its own dust is in the air.
     this.dust.visible = s > AWAY;
+    if (this.pilot?.high) for (const o of this.built) o.visible = false;
+    if (this.pilot?.away) for (const o of this.floor) o.visible = false;
   }
 
   /** 1: the lens stands before the last row. */
@@ -383,13 +430,13 @@ export class Cinema implements Chapter {
   private stage(s: number, portrait: number) {
     const { u, a } = this;
     const [P, R, S, H] = [u.uWP.value, u.uWR.value, u.uWS.value, u.uWH.value] as Vector4[][];
-    const end = [ss(11.55, 12.5, s), ss(12.76, 13.15, s)].map((v) => v * ss(15.1, 14.15, s));
+    const end = [ss(11.55, 12.5, s), ss(12.76, 13.15, s)].map((v) => v * (this.pilot ? ss(14.72, 14.08, s) : ss(15.1, 14.15, s)));
     let n = 0;
     let now = 0;
     let near = 1e9;
     let beam = 0;
     (u.uPic.value as Vector4).set(lerp(12.8, 8.7, portrait), lerp(7.2, 4.9, portrait), 1, 1);
-    (u.uSign.value as Vector4).z = ss(12.95, 13.45, s) * ss(14.75, 14.4, s);
+    (u.uSign.value as Vector4).z = ss(12.95, 13.45, s) * (this.pilot ? ss(14.34, 14.1, s) : ss(14.75, 14.4, s));
     for (let i = 0; i < COUNT; i++) {
       const g = begins(i);
       const cross = g + THROUGH;
@@ -401,7 +448,7 @@ export class Cinema implements Chapter {
       const late = clamp(end[i === 5 ? 1 : 0] * 1.7 - 0.14 * Math.abs(i - 2.5));
       const up = back ? late * (2 - late) : ss(g - 0.9, g + 0.02, s) * (1 - ss(cross + 0.16, cross + 0.48, s));
       const calm = back ? ss(0.7, 1, late) : ss(g - 0.25, g + 0.38, s) * (1 - 0.62 * ss(cross - 0.16, cross + 0.05, s));
-      const lit = back ? ss(0.45, 0.95, late) : ss(g - 0.48, g + 0.02, s) * (1 - ss(cross + 0.1, cross + 0.42, s));
+      const lit = back ? (this.pilot && s > 14 ? ss(0.1, 0.5, late) : ss(0.45, 0.95, late)) : ss(g - 0.48, g + 0.02, s) * (1 - ss(cross + 0.1, cross + 0.42, s));
       P[i].set(e.foot.x, back ? LAST.raised * k * up : 0, e.foot.z, i);
       R[i].set(e.right.x, e.right.z, lit * POWER * this.pictures.gain[i] * (1 + 0.16 * this.warm[i]) * (back ? 1.02 : 1 - 0.55 * ss(cross - 0.24, cross - 0.03, s)), (back ? SHEET.mid + (u.uPic.value as Vector4).y + 1.5 : SHEET.high) * k);
       const hole = back || over ? 0 : 2.7 * ss(cross - 0.22, cross + 0.02, s) + 7 * ss(cross + 0.02, cross + 0.45, s);
@@ -491,7 +538,8 @@ export class Cinema implements Chapter {
     const lift = off + 0.45 * ss(12.8, 13.1, s);
     // What is under the mouse stays under it while the lens leans in.
     const [z, x, y] = [this.zoom, (px * 0.5 + 0.5) * size.x, (0.5 - py * 0.5) * size.y];
-    cam.setViewOffset(size.x * z, size.y * z, (x - size.x * 0.03 * lift * (1 - portrait)) * z - x, (y + size.y * lerp(0.09, 0.13, portrait) * lift) * z - y, size.x, size.y);
+    this.framed.set(z, (x - size.x * 0.03 * lift * (1 - portrait)) * z - x, (y + size.y * lerp(0.09, 0.13, portrait) * lift) * z - y);
+    cam.setViewOffset(size.x * z, size.y * z, this.framed.y, this.framed.z, size.x, size.y);
     cam.updateMatrixWorld();
     cam.updateProjectionMatrix();
     (u.uEyeC.value as Vector3).copy(cam.position).applyMatrix4(u.uCarI.value as Matrix4);
@@ -606,8 +654,12 @@ export class Cinema implements Chapter {
     const r = this.ctx.renderer;
     const { u, drive } = this;
     this.fit();
-    this.ocean.pass(r);
-    this.caustic.step(r);
+    const away = this.pilot?.away ?? false;
+    if (!away) {
+      this.ocean.pass(r);
+      this.caustic.step(r);
+    }
+    this.pilot?.before(r, drive.shot.width, drive.shot.height);
     r.setClearColor(0, 0);
     // Only while the lens is on the pier.
     u.uMirror.value = drive.outside * ss(5.4, 4.6, this.at);
@@ -618,7 +670,7 @@ export class Cinema implements Chapter {
     // One place: the island first, the pier and its sea, then what lies on the water.
     const seen = this.at < AWAY;
     if (seen) drive.shore.other(this.camera, true, (eye) => drive.island(eye, false));
-    else drive.lights.pier.visible = true;
+    else drive.lights.pier.visible = !(this.pilot?.high ?? away);
     r.render(this.all, this.camera);
     if (seen) drive.shore.other(this.camera, true, (eye) => drive.island(eye, true));
     this.fs.draw(r, this.mMist as never, drive.mist);

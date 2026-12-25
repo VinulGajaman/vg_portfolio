@@ -1,5 +1,7 @@
 /** Timing shared by the 3D chapters and the copy over them. Progress p of a section: see types.ts. */
-export const YEARS = ["2020", "2024", "2025", "NOW"];
+import { glide } from "./glide";
+
+export const YEARS = ["2024", "2025", "2026"];
 /**
  * The chapters are written for these lengths in screens; every p in the code refers to them.
  * The first and last screen of each are the handovers.
@@ -27,7 +29,20 @@ export const CLOSING: [number, number] = [12.95, 14.35];
 /** The strip of film takes longer to say goodbye. */
 export const FILM = 16;
 export const ENDING: [number, number] = [12.95, 15.25];
-export const lengthen = (screens: number, id: "expertise" | "process" | "work" = "expertise") => {
+/** One tree, four seasons; and when the words of each period stand there, in screens. */
+export const SEASONS = 15;
+/** The year has a clock of its own, 0 … 13: where the lens has far to go, more is scrolled for it. */
+const clock = glide([-1, 0, 1, 3.8, 5.4, 7.3, 8.6, 10.6, 11.7, 13.2, 14.5, 16, 17], [-1, 0, 1, 2.95, 4.3, 5.6, 6.66, 8.05, 8.95, 9.9, 11.2, 13, 14.3].map((t) => [t]));
+/** Screens → the clock of the year, and back. */
+export const tale = (x: number) => (x < 0 ? x : clock(x)[0]);
+export const untale = (t: number) => {
+  let [a, b] = [0, SEASONS + 1];
+  for (let i = 0; i < 24; i++) [a, b] = tale((a + b) / 2) < t ? [(a + b) / 2, b] : [a, (a + b) / 2];
+  return a;
+};
+/** By that clock: the title in the snow, then the three jobs. */
+export const PERIODS: [number, number][] = [[2.95, 4.34], [5.62, 6.7], [8.02, 8.94], [9.92, 11.2]];
+export const lengthen = (screens: number, id: "expertise" | "process" | "work" | "experience" = "expertise") => {
   SCREENS[id] = LENGTH[id] = screens;
 };
 

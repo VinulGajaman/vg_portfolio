@@ -18,6 +18,7 @@ import { BlackDrop } from "./chapters/blackdrop";
 import { Drive } from "./chapters/drive";
 import { Paper } from "./chapters/paper";
 import { loadCar } from "./drive/car";
+import { experienceScene } from "./experience-scene";
 import { expertiseScene } from "./expertise-scene";
 import { loadPictures } from "./cinema/pictures";
 import { Shaft } from "./chapters/shaft";
@@ -62,6 +63,9 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   // Everything that comes over the network, at once.
   const expert = expertiseScene();
   const job = workScene();
+  const last = experienceScene();
+  const tree = last === "tree" ? fetch(`/models/tree${s}.bin`) : null;
+  tree?.catch(() => undefined);
   const car = fetch(`/models/car${s}.bin`);
   car.catch(() => undefined);
   const fall = expert === "meteor" || expert === "flight" ? fetch(`/models/meteor${s}.bin`) : null;
@@ -76,6 +80,9 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     flight: expert === "flight" ? import("./chapters/flight") : null,
     film: job === "film" ? import("./chapters/film") : null,
     cinema: job === "cinema" ? import("./chapters/cinema") : null,
+    tree: tree ? Promise.all([import("./chapters/seasons"), import("./seasons/tree"), import("./seasons/year")]) : null,
+    // Its words are drawn before they are seen on the page.
+    letters: tree ? document.fonts.load(`500 64px ${getComputedStyle(document.documentElement).getPropertyValue("--font-inter") || "Arial"}`) : null,
   };
   Object.values(extra).forEach((e) => e?.catch(() => undefined));
   // The scenes before the Work, as small pictures.
@@ -200,13 +207,26 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   const small = (w: readonly string[]) => w.map((t, i) => (i ? t.toLowerCase() : t[0] + t.slice(1).toLowerCase()));
   const titles = [small(work.title), ...projects.map((p) => p.lines), [work.eyebrow]];
-  const cinema: Chapter = extra.film
-    ? new (await extra.film).Film(ctx, drive, pictures, (await past)!, titles)
-    : new (await extra.cinema!).Cinema(ctx, drive, ocean, pictures, titles);
+  const four = await extra.tree;
+  await extra.letters?.catch(() => undefined);
+  // The air of the pier already knows the sun of the four seasons.
+  if (four) Object.assign(drive.u, four[2].year());
+  const film = extra.film ? new (await extra.film).Film(ctx, drive, pictures, (await past)!, titles) : null;
+  const pier = film ? null : new (await extra.cinema!).Cinema(ctx, drive, ocean, pictures, titles, four ? four[0].airy(tier === "low") : "");
+  const cinema: Chapter = (film ?? pier)!;
+  await breathe();
+  let seasons: Chapter | null = null;
+  if (four && pier) {
+    const grown = await four[1].loadTree(tree!, tier === "low", breathe);
+    await breathe();
+    const s4 = new four[0].Seasons(ctx, pier, drive, grown);
+    pier.invite(s4);
+    seasons = s4;
+  }
   await breathe();
   make(cinema);
   await breathe();
-  const rise = new Shaft(ctx, root(shaft), materials, YEARS);
+  const rise = seasons ?? new Shaft(ctx, root(shaft), materials, YEARS);
   await breathe();
   make(rise);
   await breathe();
@@ -220,14 +240,14 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     slot("process", drive, expert === "paper" ? "cut" : "fade", 0),
     slot("work", cinema, "cut", 0),
     // The sea closes over the lens at the end of the pier's film.
-    slot("experience", rise, job === "film" ? "lens" : "flood", 0.9),
-    slot("contact", sea.contact, "drain", -1),
+    slot("experience", rise, seasons ? "cut" : job === "film" ? "lens" : "flood", seasons ? 0 : 0.9),
+    slot("contact", sea.contact, seasons ? "fade" : "drain", -1),
   ];
   engine.measure();
   engine.resize();
   await breathe();
   await Promise.all([...making, measured]);
   await engine.warmup(breathe, () => count("drawn", engine.slots.length));
-  (window as unknown as { __journey?: unknown }).__journey = { engine, sea, moon, giant, tale: stack, drive, cinema };
+  (window as unknown as { __journey?: unknown }).__journey = { engine, sea, moon, giant, tale: stack, drive, cinema, rise };
   return engine;
 }

@@ -136,7 +136,7 @@ float foam(vec2 a,float v){ vec2 b=vec2(a.x,a.y-v)*.45; a+=(vec2(gn(b),gn(b+vec2
 
 export const DROPS = { high: 1100, low: 380 };
 
-export function world(u: U, low: boolean) {
+export function world(u: U, low: boolean, skip = -1) {
   const g = new Group();
   const add = (geometry: BufferGeometry, m: ShaderMaterial, order: number) => {
     const o = new Mesh(geometry, m);
@@ -339,8 +339,8 @@ export function world(u: U, low: boolean) {
   }), 1);
 
   // Rocks in the sea, before the light of the morning.
-  add(crags(low), new ShaderMaterial({
-    uniforms: u, blending: NoBlending, vertexShader: "varying vec3 vP,vN; uniform float uNew; void main(){ vP=position; vP.y-=(1.-uNew)*72.; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }",
+  add(crags(low, skip), new ShaderMaterial({
+    uniforms: u, blending: NoBlending, vertexShader: "varying vec3 vP,vN; uniform float uNew,uAloft; void main(){ vP=position; vP.y-=(1.-uNew)*72.+uAloft*52.; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }",
     fragmentShader: `varying vec3 vP,vN; ${COMMON}${TRACE}${CAUSTIC}${STONE}
     void main(){ vec3 V=vP-uEye; float t=length(V); V/=t; vec3 N=normalize(vN); vec3 w=pow(abs(N),vec3(4.)); w/=w.x+w.y+w.z; vec3 m=bump(vP*.23,N,w,1.3); m=normalize(m+(bump(vP.zxy*.071+.3,N,w,1.5)-N)); float g=dot(tri(tRockC,vP*.23,w)*.5+tri(tRockC,vP.zxy*.071,w)*.5,vec3(.33)); float wet=smoothstep(2.6,.4,vP.y+vn(vP.xz*.6)*1.2-.6);
       vec3 al=vec3(.150,.118,.104)*(.35+1.5*g)*(1.-.62*wet); float ao=.45+.55*smoothstep(-.6,.7,N.y+m.y*.4); float ca=caus(vec2(vP.x+vP.z,vP.y*1.4)*.34,clamp(log2(t*.05),0.,6.));

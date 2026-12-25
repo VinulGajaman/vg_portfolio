@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { clash, inter } from "./fonts";
 import { site } from "@/content/site";
-import { education } from "@/content/experience";
 import { getMediaMap } from "@/lib/media.server";
 import { MOTION_PROFILE } from "@/lib/motion-tokens";
 import { Providers } from "@/components/providers/Providers";
@@ -66,7 +65,6 @@ const personJsonLd = {
   email: `mailto:${site.email}`,
   address: { "@type": "PostalAddress", addressLocality: site.city, addressCountry: site.countryCode },
   sameAs: [site.socials.linkedin.href, site.socials.github.href],
-  alumniOf: education.map((e) => ({ "@type": "CollegeOrUniversity", name: e.institution })),
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

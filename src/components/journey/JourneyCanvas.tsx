@@ -84,7 +84,7 @@ export function JourneyCanvas() {
         const r = s.getBoundingClientRect();
         const old = beats.find((b) => b.el === el);
         const fill = el.querySelector<HTMLElement>("[data-fill]")?.dataset.fill?.split(",").map(Number) as [number, number] | undefined;
-        const own = (html.classList.contains("flight") && el.dataset.flight) || (html.classList.contains("paper") && el.dataset.paper) || (html.classList.contains("drive") && el.dataset.drive);
+        const own = (html.classList.contains("flight") && el.dataset.flight) || (html.classList.contains("paper") && el.dataset.paper) || (html.classList.contains("drive") && el.dataset.drive) || (html.classList.contains("film") && el.dataset.film);
         const [from, to, edge] = own ? own.split(",").map(Number) : [Number(el.dataset.from), Number(el.dataset.to), Number(el.dataset.edge)];
         return { el, id: s.id, fill: fill ?? null, from, to, top: r.top + window.scrollY, height: r.height, shown: old?.shown ?? -1, edge };
       });
@@ -107,6 +107,22 @@ export function JourneyCanvas() {
       }
     };
 
+    const own = (t: EventTarget | null) => t instanceof Element && !!t.closest("a,button,input,textarea,label,nav,header,footer,[role=dialog]");
+    // Links that lie in the world itself: the pointer shows them, a click or a tap opens the one in the copy they stand for.
+    let mouse: { x: number; y: number; on: EventTarget | null } | null = null;
+    let tap: { x: number; y: number; at: number } | null = null;
+    const linkAt = (x: number, y: number) => {
+      const o = visible ? engine?.over(x, y) : null;
+      return o ? (document.querySelectorAll<HTMLElement>(`#${o.id} [data-world]`)[o.i] ?? null) : null;
+    };
+    const hover = () => {
+      const on = !!mouse && !own(mouse.on) && !!linkAt(mouse.x, mouse.y);
+      if (on === (html.dataset.cursor === "link")) return;
+      if (on) html.dataset.cursor = "link";
+      else delete html.dataset.cursor;
+      mouse?.on?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    };
+
     const tick = (_: number, ms: number) => {
       const y = getScrollY();
       text(y);
@@ -115,6 +131,7 @@ export function JourneyCanvas() {
         visible = on;
         canvas.style.visibility = on ? "visible" : "hidden";
       }
+      hover();
       // Whoever is quicker than the 3D world sees how far it is, never an empty page.
       const bar = waitRef.current;
       if (bar) {
@@ -129,15 +146,18 @@ export function JourneyCanvas() {
       const b = beats.find((k) => k.el.contains(e.target as Node));
       if (b && b.shown < 0.5) window.scrollTo(0, fromStory(b.id, (b.from + b.to) / 2) * (b.height + window.innerHeight) - window.innerHeight + b.top);
     };
-    const onMove = (e: PointerEvent) => engine?.movePointer(e.clientX, e.clientY);
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") mouse = { x: e.clientX, y: e.clientY, on: e.target };
+      engine?.movePointer(e.clientX, e.clientY);
+    };
     // Pressing the world: crack, scan, grab. A finger that moves at once is a scroll and stays one.
     let wait = 0;
     let start0: [number, number] | null = null;
     let gripped = false;
-    const own = (t: EventTarget | null) => t instanceof Element && !!t.closest("a,button,input,textarea,label,nav,header,footer,[role=dialog]");
     const onDown = (e: PointerEvent) => {
       if (!engine || !visible || own(e.target) || (e.pointerType === "mouse" && e.button !== 0)) return;
       const touch = e.pointerType !== "mouse";
+      tap = { x: e.clientX, y: e.clientY, at: e.timeStamp };
       if (!touch) {
         gripped = engine.press(e.clientX, e.clientY, false);
         // No text selection while dragging a stone around.
@@ -173,6 +193,9 @@ export function JourneyCanvas() {
       gripped = false;
       html.style.userSelect = "";
       engine?.release();
+      if (e.type === "pointerup" && tap && e.timeStamp - tap.at < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10)
+        linkAt(e.clientX, e.clientY)?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }));
+      tap = null;
     };
     const onTouchMove = (e: TouchEvent) => {
       if (gripped && e.cancelable) e.preventDefault();
@@ -248,6 +271,7 @@ export function JourneyCanvas() {
       document.removeEventListener("focusin", onFocus);
       canvas.removeEventListener("webglcontextlost", onLost);
       html.classList.remove("journey-ready", "journey-off");
+      delete html.dataset.cursor;
       engine?.dispose();
       beats.forEach((b) => b.el.removeAttribute("style"));
     };

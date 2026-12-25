@@ -8,10 +8,10 @@ import { getMediaMap } from "@/lib/media.server";
 import { about, aboutMoon, ctaLabels, dropHint, driveHints, stackHint } from "@/content/site";
 import { skillGroups, stack } from "@/content/stack";
 import { expertise, expertiseRows } from "@/content/expertise";
-import { carCredit, processSection, processSteps } from "@/content/process";
-import { projects } from "@/content/projects";
+import { processSection, processSteps } from "@/content/process";
+import { projects, work } from "@/content/projects";
 import { education, experience, roles } from "@/content/experience";
-import { DRIVE, FEATURED, FLIGHT, LENGTH, PAPER, ROAD } from "@/three/script";
+import { CINEMA, CLOSING, ENDING, FILM as STRIP, DRIVE, FLIGHT, LENGTH, named, OPENING, PAPER, ROAD } from "@/three/script";
 import { AboutHint } from "./AboutHint";
 import { JourneyCanvas } from "./JourneyCanvas";
 import { Beat, Stage } from "./Stage";
@@ -27,6 +27,14 @@ const List = ({ items }: { items: string[] }) => (
   </ul>
 );
 
+/** What the visitor can do here, for a mouse and for a finger. */
+const Hint = ({ hint, className = "" }: { hint: { mouse: string; touch: string }; className?: string }) => (
+  <p className={`type-small text-white/80 ${className}`}>
+    <span className="pointer-coarse:hidden">{hint.mouse}</span>
+    <span className="hidden pointer-coarse:inline">{hint.touch}</span>
+  </p>
+);
+
 /** When the words of each discipline are there in the long film, in screens. */
 const FILM: [number, number][] = [[2.28, 3.1], [3.8, 4.7], [5.06, 5.83], [6.3, 7.12], [7.42, 8.22]];
 const film = (a: number, b: number) => [a, b, 0.12].map((s) => (s / (FLIGHT + 1)).toFixed(4)).join(",");
@@ -36,6 +44,9 @@ const sheet = (a: number, b: number) => [a, b, 0.12].map((s) => (s / (PAPER + 1)
 
 /** And for the night drive. */
 const road = (a: number, b: number) => [a, b, 0.12].map((s) => (s / (DRIVE + 1)).toFixed(4)).join(",");
+
+/** And for the Work: the pier, and the strip of film. */
+const reel = (a: number, b: number, c = a, d = b) => ({ from: a / (CINEMA + 1), to: b / (CINEMA + 1), edge: 0.16 / (CINEMA + 1), film: [c, d, 0.16].map((x) => (x / (STRIP + 1)).toFixed(4)).join(",") });
 
 /** What the hand can do there, and while which words are lit one after the other. */
 const HINTS: [number, number][] = [[1.75, 3.1], [4.35, 5.75]];
@@ -56,9 +67,9 @@ const calm = (t: string) => {
 };
 
 export function Journey() {
-  const cv = getMediaMap()["cv-pdf"];
+  const media = getMediaMap();
+  const cv = media["cv-pdf"];
   const words = about.statement.map((s) => s.text).join("").split(" ");
-  const work = FEATURED.map((s) => projects.find((p) => p.slug === s)!);
   const [dms, legends] = roles;
   const [msc, bsc] = education;
   const periods = [
@@ -119,10 +130,7 @@ export function Journey() {
         </Beat>
         <Beat from={0.166} to={0.72} edge={0.015} className="journey-beat--bare stack-hint">
           {[stackHint, dropHint].map((hint) => (
-            <p key={hint.mouse} className={`type-small text-white/80 ${hint === dropHint ? "for-drop" : "for-slabs"}`}>
-              <span className="pointer-coarse:hidden">{hint.mouse}</span>
-              <span className="hidden pointer-coarse:inline">{hint.touch}</span>
-            </p>
+            <Hint key={hint.mouse} hint={hint} className={hint === dropHint ? "for-drop" : "for-slabs"} />
           ))}
         </Beat>
         {/* The giant breathes these names out as embers; here they are for screen readers, search and the plain page. */}
@@ -177,45 +185,37 @@ export function Journey() {
         ))}
         {driveHints.map((h, i) => (
           <Beat key={h.mouse} from={0} to={0} drive={road(...HINTS[i])} className="journey-beat--bare drive-hint">
-            <p className="type-small text-white/80">
-              <span className="pointer-coarse:hidden">{h.mouse}</span>
-              <span className="hidden pointer-coarse:inline">{h.touch}</span>
-            </p>
+            <Hint hint={h} />
           </Beat>
         ))}
-        <Beat from={0} to={0} drive={road(4.4, 9.9)} className="car-credit">
-          <a href={carCredit.href} target="_blank" rel="noreferrer">
-            {carCredit.text}
-          </a>
-          , {carCredit.note}
-        </Beat>
       </Stage>
 
       <Stage id="work" labelledBy="work-title" screens={LENGTH.work}>
-        <Beat from={0.09} to={0.34}>
-          <Eyebrow>Work</Eyebrow>
-          <h2 id="work-title" className="journey-title journey-title--big mt-5">
-            Selected Work
+        <Beat {...reel(...OPENING, ...OPENING)} className="journey-beat--head">
+          <h2 id="work-title" className="type-ui text-white/85">
+            <span className="text-accent">{work.eyebrow}</span>
+            <span className="sr-only">: {calm(work.title.join(" "))}</span>
           </h2>
-          <TransitionLink href="/work/" className="type-ui mt-6 inline-block border-b border-accent pb-1 text-ink">
-            All projects
-          </TransitionLink>
         </Beat>
-        {work.map((p, i) => (
-          <Beat key={p.slug} from={0.36 + 0.1717 * (i + 0.24)} to={0.36 + 0.1717 * (i + 1.04)}>
-            <p className="type-ui text-accent">
-              {p.index} <span className="text-white/70">{p.tags.join(" · ")}</span>
-            </p>
-            <h3 className="journey-title mt-3">{p.title}</h3>
-            <p className="type-body mt-4 text-white/85">{p.description}</p>
-            <p className="type-small mt-4 text-white/70">{p.stack.join(", ")}</p>
-            <div className="mt-6">
-              <PrimaryButton href={`/work/${p.slug}/`} transitionTitle={p.title}>
-                {ctaLabels.project}
-              </PrimaryButton>
+        {projects.map((p, i) => (
+          <Beat key={p.slug} {...reel(...named(i), ...named(i))} className="reel">
+            <div data-picture={(media[`work-${p.slug}-wide`] ?? media[`work-${p.slug}-cover`])?.src ?? ""}>
+              <p className="reel-n type-ui">
+                <span className="text-ink">{p.index}</span>
+                <span className="text-white/75">{p.tags.join(" · ")}</span>
+              </p>
+              <h3 className="journey-title">{p.title}</h3>
+              <p className="type-body">{p.description}</p>
             </div>
+            <TransitionLink href={`/work/${p.slug}/`} transitionTitle={p.title} className="reel-link type-ui" data-world="">
+              {ctaLabels.project}
+            </TransitionLink>
           </Beat>
         ))}
+        <Beat {...reel(CLOSING[0] + 0.1, CLOSING[1], ENDING[0] + 0.1, ENDING[1])} className="reel-end">
+          <PrimaryButton href="/work/">{work.viewAll}</PrimaryButton>
+          <Hint hint={work.hint} className="reel-hint" />
+        </Beat>
       </Stage>
 
       <Stage id="experience" labelledBy="experience-title" screens={LENGTH.experience}>

@@ -15,6 +15,8 @@ export type Project = {
   index: string;
   slug: string;
   title: string;
+  /** The same title as it is set in light over the sea. */
+  lines: string[];
   /** Long title from the CV heading, used on the case-study page. */
   fullTitle: string;
   tags: [string, string, string];
@@ -42,6 +44,7 @@ export const projects: Project[] = [
     index: "01",
     slug: "aasl-access-control",
     title: "AASL Airport Access Control Platform",
+    lines: ["AASL Airport Access", "Control Platform"],
     fullTitle: "AASL Airport Access Control Platform",
     tags: ["REAL-TIME", "BACKEND", "WEB"],
     description:
@@ -81,6 +84,7 @@ export const projects: Project[] = [
     index: "02",
     slug: "jova-wallet",
     title: "Jova Multi-Chain Crypto Wallet",
+    lines: ["Jova Multi-Chain", "Crypto Wallet"],
     fullTitle: "Jova Multi-Chain Crypto Wallet (Android + Backend)",
     tags: ["WEB3", "ANDROID", "BACKEND"],
     description:
@@ -120,6 +124,7 @@ export const projects: Project[] = [
     index: "03",
     slug: "offline-expense-platform",
     title: "Offline-First Construction Expense Platform",
+    lines: ["Offline-First Construction", "Expense Platform"],
     fullTitle: "Offline-First Construction Expense Platform",
     tags: ["MOBILE", "OFFLINE-FIRST", "BACKEND"],
     description:
@@ -152,6 +157,7 @@ export const projects: Project[] = [
     index: "04",
     slug: "uhf-rfid-scanner",
     title: "Android UHF RFID Handheld Scanner",
+    lines: ["Android UHF RFID", "Handheld Scanner"],
     fullTitle: "Android UHF RFID Handheld Scanner",
     tags: ["ANDROID", "HARDWARE", "IOT"],
     description:
@@ -187,6 +193,7 @@ export const projects: Project[] = [
     index: "05",
     slug: "techsalary-lk",
     title: "TechSalary LK",
+    lines: ["TechSalary LK"],
     fullTitle: "TechSalary LK (Cloud-Native Salary Transparency Platform)",
     tags: ["CLOUD-NATIVE", "KUBERNETES", "CI/CD"],
     description:
@@ -218,6 +225,7 @@ export const projects: Project[] = [
     index: "06",
     slug: "ai-chatbot-backend",
     title: "AI Chatbot Backend",
+    lines: ["AI Chatbot", "Backend"],
     fullTitle: "AI Chatbot Backend",
     tags: ["AI", "RAG", "BACKEND"],
     description:
@@ -273,4 +281,6 @@ export const work = {
   viewAll: "View All Projects",
   allTitle: ["ALL", "PROJECTS"],
   allEyebrow: "Work",
+  /** Under the last row of pictures in the water. */
+  hint: { mouse: "Move over the pictures to look closer. Click one to open it.", touch: "Swipe to see them all. Tap one to open it." },
 } as const;

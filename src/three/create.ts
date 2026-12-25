@@ -3,7 +3,7 @@ import "./sound";
 import { Color, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { skillGroups } from "@/content/stack";
-import { projects } from "@/content/projects";
+import { projects, work } from "@/content/projects";
 import { journeyLoad } from "@/lib/journey-load";
 import { Engine, type Slot } from "./engine";
 import { Sea } from "./chapters/sea";
@@ -19,10 +19,11 @@ import { Drive } from "./chapters/drive";
 import { Paper } from "./chapters/paper";
 import { loadCar } from "./drive/car";
 import { expertiseScene } from "./expertise-scene";
-import { Vault } from "./chapters/vault";
+import { loadPictures } from "./cinema/pictures";
 import { Shaft } from "./chapters/shaft";
 import type { Chapter, Tier } from "./types";
-import { YEARS, FEATURED, FLIGHT, PAPER, DRIVE, lengthen } from "./script";
+import { workScene } from "./work-scene";
+import { YEARS, FILM, FLIGHT, PAPER, DRIVE, lengthen } from "./script";
 
 function steel(color: number, roughness: number, metalness = 1) {
   return new MeshStandardMaterial({ color: new Color(color), roughness, metalness });
@@ -58,6 +59,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   const about = aboutScene();
   // Everything that comes over the network, at once.
   const expert = expertiseScene();
+  const job = workScene();
   const car = fetch(`/models/car${s}.bin`);
   car.catch(() => undefined);
   const fall = expert === "meteor" || expert === "flight" ? fetch(`/models/meteor${s}.bin`) : null;
@@ -70,17 +72,22 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     silk: expert === "silk" ? import("./chapters/silk") : null,
     meteor: fall ? import("./chapters/meteor") : null,
     flight: expert === "flight" ? import("./chapters/flight") : null,
+    film: job === "film" ? import("./chapters/film") : null,
+    cinema: job === "cinema" ? import("./chapters/cinema") : null,
   };
   Object.values(extra).forEach((e) => e?.catch(() => undefined));
+  // The scenes before the Work, as small pictures.
+  const past = job === "film" ? tex.loadAsync(`film_past${s}.webp`) : null;
+  past?.catch(() => undefined);
   const bodies = [about !== "moon" ? fetch(`/models/whale${s}.bin`) : null, fetch(`/models/giant${s}.bin`)] as const;
-  const files =   Promise.all([
+  const files = Promise.all([
     load("rock_c", true, true),
     load("rock_n", false, true),
     load("rock_r", false, true),
     load(`rock_g${s}`, false, true),
     // Only for the circuit board.
     ...[tier === "high" ? "pcb_mask" : "pcb_mask_s", "pcb_glow", "pcb_ao"].map((n) => (expert === "board" ? load(n, false, false) : null)),
-    ...["monolith", "pcb", "vault", "shaft"].map((n) => (n === "pcb" && expert !== "board" ? null : glb.loadAsync(`${n}.glb`))),
+    ...["monolith", "pcb", "shaft"].map((n) => (n === "pcb" && expert !== "board" ? null : glb.loadAsync(`${n}.glb`))),
     // The ocean has no moon.
     ...(about === "shoal" ? [] : [load(`moon_c${s}`, true, false), load(`moon_s${s}`, false, false), load("moon_h", false, false)]),
   ] as const);
@@ -123,7 +130,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   const measured = liquid.prepare(breathe);
 
-  const [rock_c, rock_n, rock_r, rock_g, pcb_mask, pcb_glow, pcb_ao, stone, pcb, vault, shaft, ...moons] = (await files) as unknown as Texture[] & { [k: number]: { scene: Object3D } };
+  const [rock_c, rock_n, rock_r, rock_g, pcb_mask, pcb_glow, pcb_ao, stone, pcb, shaft, ...moons] = (await files) as unknown as Texture[] & { [k: number]: { scene: Object3D } };
   await document.fonts.ready;
   await document.fonts.load("700 40px " + getComputedStyle(document.documentElement).getPropertyValue("--font-clash")).catch(() => undefined);
 
@@ -186,14 +193,27 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   // The night drive goes on from the last picture of the paper film; after another Expertise that picture fades in.
   const sheet = board instanceof Paper ? board : new Paper(ctx, stack);
   await breathe();
-  const drive = new Drive(ctx, sheet, ocean, await loadCar(car));
+  const drive = new Drive(ctx, sheet, ocean, await loadCar(car), job === "cinema");
   lengthen(DRIVE, "process");
   document.documentElement.classList.add("drive");
   await breathe();
   make(drive);
-  const safe = new Vault(ctx, root(vault), materials, FEATURED.map((s) => projects.find((p) => p.slug === s)!.index));
+  // Work. The former scene, a vault, is in chapters/vault.ts: new Vault(ctx, root(vault.glb), materials, numbers), into "lens", shift 1.05.
+  const files2 = [...document.querySelectorAll<HTMLElement>("[data-picture]")].map((e) => e.dataset.picture || undefined);
+  const pictures = await loadPictures(engine.renderer, files2, tier === "low", breathe);
   await breathe();
-  make(safe);
+  const small = (w: readonly string[]) => w.map((t, i) => (i ? t.toLowerCase() : t[0] + t.slice(1).toLowerCase()));
+  const titles = [small(work.title), ...projects.map((p) => p.lines), [work.eyebrow]];
+  const cinema: Chapter = extra.film
+    ? new (await extra.film).Film(ctx, drive, pictures, (await past)!, titles)
+    : new (await extra.cinema!).Cinema(ctx, drive, ocean, pictures, titles);
+  if (job === "film") {
+    lengthen(FILM, "work");
+    document.documentElement.classList.add("film");
+  }
+  document.documentElement.classList.add("cinema");
+  await breathe();
+  make(cinema);
   await breathe();
   const rise = new Shaft(ctx, root(shaft), materials, YEARS);
   await breathe();
@@ -207,8 +227,9 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     slot("stack", stack, about === "shoal" ? "cut" : "flip", 0),
     slot("expertise", board, expert === "paper" ? "cut" : "fade", expert === "board" ? 1 : 0),
     slot("process", drive, expert === "paper" ? "cut" : "fade", 0),
-    slot("work", safe, "lens", 1.05),
-    slot("experience", rise, "flood", 0.9),
+    slot("work", cinema, "cut", 0),
+    // The sea closes over the lens at the end of the pier's film.
+    slot("experience", rise, job === "film" ? "lens" : "flood", 0.9),
     slot("contact", sea.contact, "drain", -1),
   ];
   engine.measure();
@@ -216,6 +237,6 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   await Promise.all([...making, measured]);
   await engine.warmup(breathe, () => count("drawn", engine.slots.length));
-  (window as unknown as { __journey?: unknown }).__journey = { engine, sea, moon, giant, tale: stack, drive, safe };
+  (window as unknown as { __journey?: unknown }).__journey = { engine, sea, moon, giant, tale: stack, drive, cinema };
   return engine;
 }

@@ -18,7 +18,9 @@ const ROOM = 12;
 export class Engine {
   readonly renderer: WebGLRenderer;
   readonly post: Post;
-  readonly pointer: Pointer = { x: 0, y: 0, vx: 0, vy: 0, active: 0, moved: false, down: false, touch: false };
+  /** Where it was put down. */
+  private from = 0;
+  readonly pointer: Pointer = { x: 0, y: 0, vx: 0, vy: 0, active: 0, moved: false, down: false, touch: false, drag: 0 };
   private held: Slot | null = null;
   readonly ctx: Ctx;
   slots: Slot[] = [];
@@ -67,15 +69,26 @@ export class Engine {
     };
   }
 
+  /** A link of the world at this place of the screen: section, and which of its links. */
+  over(x: number, y: number) {
+    const s = this.lastSeen.size === 1 ? [...this.lastSeen][0] : null;
+    const i = s?.chapter.link?.((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2) ?? -1;
+    return s && i >= 0 ? { id: s.id, i } : null;
+  }
+
   movePointer(x: number, y: number) {
-    this.raw.x = (x / window.innerWidth) * 2 - 1;
-    this.raw.y = 1 - (y / window.innerHeight) * 2;
-    this.pointer.moved = true;
+    const [rx, ry] = [(x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2];
+    // Browsers also report a mouse that lies still while the page moves under it.
+    if (rx !== this.raw.x || ry !== this.raw.y) this.pointer.moved = true;
+    this.raw.x = rx;
+    this.raw.y = ry;
     this.pointer.active = 1;
+    this.pointer.drag = this.pointer.down ? this.raw.x - this.from : 0;
   }
 
   /** A finger drawn sideways: it steers like a mouse, without pressing anything. */
   steer(x: number, y: number) {
+    if (!this.pointer.down) this.from = (x / window.innerWidth) * 2 - 1;
     this.movePointer(x, y);
     this.pointer.touch = true;
     this.pointer.down = true;
@@ -83,6 +96,7 @@ export class Engine {
 
   /** Returns true when the world took the press (then a touch must not scroll). */
   press(x: number, y: number, touch: boolean): boolean {
+    this.from = (x / window.innerWidth) * 2 - 1;
     this.movePointer(x, y);
     this.pointer.touch = touch;
     this.pointer.down = true;
@@ -98,6 +112,7 @@ export class Engine {
 
   release() {
     this.pointer.down = false;
+    this.pointer.drag = 0;
     this.held?.chapter.release?.();
     this.held = null;
   }
@@ -252,6 +267,7 @@ export class Engine {
     const open = this.slots[this.slots.length - 1] === (b ?? a) ? 1 - (b ? mix : 1) : ss(0, 0.8, (scrollY - this.slots[0].top) / vh);
     GRADE.uExposure.value = 1 + 0.32 * open;
     GRADE.uLift.value = 0.2 * open;
+    GRADE.uFilm.value = open;
     this.post.output(this.renderer, this.time, cut ? 1 : mix, b?.into ?? "fade", intro, to(a), to(b));
     const only = seen.size === 1 ? (a ?? b)!.chapter : null;
     if (only?.overlay?.visible) {

@@ -268,6 +268,18 @@ const projectSlots: MediaSlotDef[] = projects.map((p) => ({
   alt: `${p.title} cover`,
 }));
 
+/** What the water shows in the journey on the home page; where there is none, the cover is used. */
+const wideSlots: MediaSlotDef[] = projects.map((p) => ({
+  id: `work-${p.slug}-wide`,
+  kind: "image" as const,
+  aspect: "16:9",
+  ratio: r(16, 9),
+  px: "1920×1080",
+  usedIn: `Home page, on the water: ${p.title}`,
+  required: false,
+  alt: `${p.title}`,
+}));
+
 const logoSlots: MediaSlotDef[] = stackTiles.map((t) => ({
   id: t.logo,
   kind: "svg" as const,
@@ -279,7 +291,7 @@ const logoSlots: MediaSlotDef[] = stackTiles.map((t) => ({
   alt: `${t.name} logo`,
 }));
 
-export const mediaSlots: MediaSlotDef[] = [...base, ...projectSlots, ...logoSlots];
+export const mediaSlots: MediaSlotDef[] = [...base, ...projectSlots, ...wideSlots, ...logoSlots];
 
 const byId = new Map(mediaSlots.map((s) => [s.id, s]));
 

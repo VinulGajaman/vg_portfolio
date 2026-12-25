@@ -2,6 +2,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, NoBlending, ShaderMaterial, Sphere, Vector3 } from "three";
 import { rng } from "../util";
 import { frame, LOOP } from "./road";
+import { covered } from "./shore";
 import { HEAD, type U } from "./world";
 
 /** Leaves: place, soft normal, and x: how much the wind moves it, y: how dark it is inside. */
@@ -113,7 +114,7 @@ function grass(low: boolean) {
 /** From here on, in metres, a tree is drawn plainer. */
 const FAR = 200;
 
-export function plants(u: U, low: boolean, lands: BufferGeometry[]) {
+export function plants(u: U, low: boolean, lands: BufferGeometry[], out: boolean) {
   const group = new Group();
   const cuts = low ? 14 : 20;
   const r = rng(77);
@@ -130,7 +131,7 @@ export function plants(u: U, low: boolean, lands: BufferGeometry[]) {
       const R = g.getAttribute("aR");
       const i = Math.floor(r() * P.count);
       const [x, y, z] = [P.getX(i), P.getY(i), P.getZ(i)];
-      if (!ok(R.getY(i), g.getAttribute("normal").getY(i), y)) continue;
+      if (!ok(R.getY(i), g.getAttribute("normal").getY(i), y) || (out && covered(x, z))) continue;
       if (list.some((o) => (o.p[0] - x) ** 2 + (o.p[2] - z) ** 2 < apart * apart)) continue;
       const T = g.getAttribute("aT");
       list.push({ p: [x, y - 0.1, z], r: [R.getX(i), R.getY(i), R.getZ(i)], t: [T.getX(i), T.getY(i)], s: size() });
@@ -146,6 +147,7 @@ export function plants(u: U, low: boolean, lands: BufferGeometry[]) {
     const rock = r() < 0.72;
     const t = rock ? -4.95 - 0.75 * r() ** 0.7 : 4.86 + 0.3 * r();
     frame(d, t, m);
+    if (out && covered(e[12], e[14])) continue;
     sets[3].push({ p: [e[12], e[13] - (rock ? 0.05 : 0.01), e[14]], r: [d, t, 0], t: [-e[8], -e[10]], s: (rock ? 0.26 : 0.13) * (0.6 + 0.9 * r()) });
   }
   // Small things sink into the mist long before the big ones; further away they are not drawn at all.

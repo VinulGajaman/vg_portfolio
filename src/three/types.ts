@@ -3,8 +3,8 @@ import type { Rapier } from "./physics/fluid-bodies";
 
 export type Tier = "high" | "low";
 
-/** Pointer in NDC (-1..1, y up), smoothed, with its velocity in NDC per second. */
-export type Pointer = { x: number; y: number; vx: number; vy: number; active: number; moved: boolean; down: boolean; touch: boolean };
+/** Pointer in NDC (-1..1, y up), smoothed, with its velocity in NDC per second. drag: how far it has been drawn sideways since it was put down, not smoothed. */
+export type Pointer = { x: number; y: number; vx: number; vy: number; active: number; moved: boolean; down: boolean; touch: boolean; drag: number };
 
 export type Ctx = {
   renderer: WebGLRenderer;
@@ -38,6 +38,8 @@ export interface Chapter {
   lens?(out: Vector3): void;
   /** Pointer pressed on the world. Returns true when it took hold of something. */
   press?(): boolean;
+  /** Which of its links lies there (NDC), or -1. */
+  link?(x: number, y: number): number;
   release?(): void;
   /** First frame after being away. */
   enter?(p: number): void;

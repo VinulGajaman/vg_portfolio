@@ -10,10 +10,10 @@ export function Stage({ id, labelledBy, screens, children }: { id: string; label
   );
 }
 
-/** A piece of copy, visible between two progress values of its section; `edge`: how much of it the fade takes; `flight`, `paper`, `drive`: the same three for those films. */
-export function Beat({ from, to, edge = 0.03, flight, paper, drive, className, children }: { from: number; to: number; edge?: number; flight?: string; paper?: string; drive?: string; className?: string; children: ReactNode }) {
+/** A piece of copy, visible between two progress values of its section; `edge`: how much of it the fade takes; `flight`, `paper`, `drive`, `film`: the same three for those films. */
+export function Beat({ from, to, edge = 0.03, flight, paper, drive, film, className, children }: { from: number; to: number; edge?: number; flight?: string; paper?: string; drive?: string; film?: string; className?: string; children: ReactNode }) {
   return (
-    <div data-beat="" data-from={from} data-to={to} data-edge={edge} data-flight={flight} data-paper={paper} data-drive={drive} className={cn("journey-beat", className)}>
+    <div data-beat="" data-from={from} data-to={to} data-edge={edge} data-flight={flight} data-paper={paper} data-drive={drive} data-film={film} className={cn("journey-beat", className)}>
       {children}
     </div>
   );

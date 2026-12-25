@@ -8,11 +8,11 @@ export const EMBER = "vec3(1.,.335,.085)";
 
 /** Sky and mist by direction. uDawn: 0 night with the last glow of the day … 1 the sun is up. */
 export const HEAVEN = /* glsl */ `
-uniform vec3 uSun; uniform float uDawn,uTime;
+uniform vec3 uSun; uniform float uDawn,uTime,uDusk;
 float az(vec3 d){ return dot(normalize(vec3(d.x,0.,d.z)+1e-5),normalize(vec3(uSun.x,0.,uSun.z)))*.5+.5; }
 /* What the mist looks like in this direction: never without colour, never black. */
-vec3 haze(vec3 d){ float a=az(d), y=max(d.y,0.); vec3 c=mix(vec3(.092,.0345,.0235),vec3(.44,.130,.040),pow(a,3.2)); vec3 m=mix(vec3(.20,.082,.055),vec3(1.05,.40,.150),pow(a,2.6)); return mix(c,m,uDawn)*(1.-.35*smoothstep(0.,.5,y)); }
-vec3 heaven(vec3 d){ float y=max(d.y,0.), o=acos(clamp(dot(d,uSun),-1.,1.)); vec3 top=mix(vec3(.021,.0115,.0118),vec3(.105,.055,.050),uDawn); vec3 c=mix(haze(vec3(d.x,0.,d.z)),top,1.-exp(-y*mix(4.6,3.2,uDawn)));
+vec3 haze(vec3 d){ float a=az(d), y=max(d.y,0.); vec3 c=mix(vec3(.074,.0375,.0385),vec3(.46,.130,.038),pow(a,3.2)); vec3 m=mix(vec3(.175,.092,.088),vec3(1.10,.40,.140),pow(a,2.6)); c=mix(c,m,uDawn); c=mix(c,dot(c,vec3(.42,.46,.12))*vec3(1.10,1.0,1.16),uDusk*.62*(1.-smoothstep(.35,.95,a))); return c*(1.-.35*smoothstep(0.,.5,y)); }
+vec3 heaven(vec3 d){ float y=max(d.y,0.), o=acos(clamp(dot(d,uSun),-1.,1.)); vec3 top=mix(vec3(.0205,.0140,.0200),vec3(.100,.066,.082),uDawn); top=mix(top,vec3(.0300,.0315,.0460),uDusk*.85); vec3 c=mix(haze(vec3(d.x,0.,d.z)),top,1.-exp(-y*mix(4.6,3.2,uDawn)));
   c+=exp(-o*mix(3.4,2.6,uDawn))*exp(-y*3.2)*mix(vec3(.72,.205,.050),vec3(1.5,.52,.150),uDawn); return c; }
 `;
 
@@ -20,10 +20,10 @@ vec3 heaven(vec3 d){ float y=max(d.y,0.), o=acos(clamp(dot(d,uSun),-1.,1.)); vec
 export const CLOUDS = /* glsl */ `
 float fb(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p; a*=.5; } return s; }
 vec3 skies(vec3 d){ vec3 c=heaven(d); float y=max(d.y,0.); float o=acos(clamp(dot(d,uSun),-1.,1.));
-  vec2 g=d.xz/(1.2+d.y)*190.; vec2 k=floor(g); float h=h21(k); vec2 q=fract(g)-.5-(vec2(h21(k+3.1),h21(k+7.7))-.5)*.7; float w=max(fwidth(g.x),fwidth(g.y))+1e-4; float star=step(.955,h)*exp(-pow(length(q)/max(.10*(h*22.-20.6),w*.8),2.))*min(1.,.02/(w*w))*(.65+.35*sin(uTime*(1.+3.*h21(k+1.))+h*90.));
+  vec2 g=vec2(dot(d.xz,normalize(uSun.xz)),dot(d.xz,normalize(vec2(-uSun.z,uSun.x))))/(1.2+d.y)*190.; vec2 k=floor(g); float h=h21(k); vec2 q=fract(g)-.5-(vec2(h21(k+3.1),h21(k+7.7))-.5)*.7; float w=max(fwidth(g.x),fwidth(g.y))+1e-4; float star=step(.955,h)*exp(-pow(length(q)/max(.10*(h*22.-20.6),w*.8),2.))*min(1.,.02/(w*w))*(.65+.35*sin(uTime*(1.+3.*h21(k+1.))+h*90.));
   c+=vec3(1.,.80,.62)*star*.9*(1.-uDawn)*smoothstep(.02,.22,d.y);
   if(d.y>.004){ vec2 u=d.xz/(d.y+.10); u=vec2(dot(u,normalize(uSun.xz)),dot(u,vec2(-uSun.z,uSun.x)/length(uSun.xz)))*vec2(1.5,.55)+vec2(uTime*.006,0.); float n=fb(u*.8+fb(u*.5+3.)*1.7); float cl=smoothstep(.42,.80,n)*smoothstep(.004,.09,d.y);
-    vec3 lit=mix(vec3(.62,.135,.028),vec3(1.9,.62,.20),uDawn)*exp(-o*mix(1.7,1.3,uDawn))+mix(vec3(.020,.0095,.0085),vec3(.16,.080,.066),uDawn); c=mix(c,c*.35+lit*(.35+2.6*cl*(1.-cl)),cl*.82); }
+    vec3 lit=mix(vec3(.62,.135,.028),vec3(1.9,.62,.20),uDawn)*exp(-o*mix(1.7,1.3,uDawn))+mix(vec3(.022,.0135,.0165),vec3(.16,.095,.100),uDawn); c=mix(c,c*.35+lit*(.35+2.6*cl*(1.-cl)),cl*.82); }
   // Far coast: two headlands in the mist, the lights of a small town, and a lighthouse that turns.
   if(d.y<.09){ float x=atan(d.x*uSun.z-d.z*uSun.x,d.x*uSun.x+d.z*uSun.z); float side=smoothstep(.34,.62,x)*smoothstep(1.75,1.05,x)+smoothstep(-.52,-.85,x)*smoothstep(-2.1,-1.3,x)*1.15; float ridge=side*(.016+.030*fb(vec2(x*3.1+4.,1.))+.012*vn(vec2(x*19.,3.))), back=(smoothstep(.2,.9,x)+smoothstep(-.35,-1.1,x))*(.012+.050*fb(vec2(x*2.1+9.,5.))); float w=fwidth(d.y)+1e-4; vec3 h=haze(vec3(d.x,0.,d.z)); c=mix(c,h*.80,smoothstep(w,-w,d.y-back)*.55); float in1=smoothstep(w,-w,d.y-ridge); c=mix(c,h*mix(.36,.52,uDawn),in1*.92);
     vec2 g=vec2(x*230.,d.y*230.); vec2 k=floor(g); float e=h21(k+61.); vec2 q=fract(g)-.5-(vec2(h21(k+4.),h21(k+8.))-.5)*.6; float pw=max(max(fwidth(g.x),fwidth(g.y)),.12); float town=step(.80+.12*smoothstep(1.,3.2,g.y),e)*smoothstep(.62,.78,x)*smoothstep(1.32,1.05,x)*step(d.y,ridge*.62); c+=vec3(1.,.52,.20)*town*exp(-dot(q,q)/(pw*pw*.35))*min(1.,.05/(pw*pw))*(1.7+.6*sin(uTime*2.+e*90.))*(1.-.85*uDawn);

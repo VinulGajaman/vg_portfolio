@@ -9,6 +9,7 @@ import { displayFont } from "../env";
 import { EMBER, HEAVEN, FALL } from "./glsl";
 import { NOISE } from "../glsl";
 import { ADD, type U } from "./world";
+import { CAUSTIC, TRACE } from "../cinema/trace";
 
 type Part = { min: number[]; size: number[]; at: number[]; verts: number; index: number; wide: boolean; v: number; i: number };
 export type CarModel = { low: number; parts: Record<string, BufferGeometry>; info: Record<string, Part>; doors: Record<string, Matrix4[]> };
@@ -46,9 +47,9 @@ const WHEEL = new Vector3(-0.345, 0.772, 0.51);
 const COLUMN = new Vector3(0, 0.3, 0.954).normalize();
 
 const LIGHT = (low: boolean) => /* glsl */ `
-${NOISE}${HEAVEN}${FALL} uniform mat3 uCarR; uniform vec3 uEyeC; uniform vec4 uLc[${NEAR}]; uniform float uDash,uIn,uHead,uPass,uRow;
+${NOISE}${HEAVEN}${FALL}${TRACE}${CAUSTIC} uniform mat4 uCar; uniform mat3 uCarR; uniform vec3 uEyeC; uniform vec4 uLc[${NEAR}]; uniform float uDash,uIn,uHead,uPass,uRow,uRock;
 /* What a smooth surface of the car sees in direction d (car space): sky, the rock on the left, the wet road, and every lantern near by. */
-vec3 around(vec3 p,vec3 d,float rough){ vec3 w=normalize(uCarR*d); vec3 c=heaven(vec3(w.x,max(w.y,0.),w.z)); float up=smoothstep(-.02-rough*.4,.03+rough*.4,d.y); vec3 rock=haze(vec3(w.x,.15,w.z))*.34+${EMBER}*(uRow*2.1*exp(-max(d.y,0.)*2.8)*(.6+.8*vn(vec2(d.z*5.+uPass*.06,d.y*7.)))); float cliff=smoothstep(-.03-rough*.3,.10+rough*.3,-d.x*.62-d.y+.10*vn(vec2(d.z*9.+uPass*.02,d.y*5.))+.02); c=mix(c,rock,cliff*(1.-.25*uDawn)); vec3 road=haze(vec3(w.x,0.,w.z))*.16; c=mix(road,c,up);
+vec3 around(vec3 p,vec3 d,float rough){ vec3 w=normalize(uCarR*d); vec3 c=heaven(vec3(w.x,max(w.y,0.),w.z)); float up=smoothstep(-.02-rough*.4,.03+rough*.4,d.y); vec3 rock=haze(vec3(w.x,.15,w.z))*.34+${EMBER}*(uRow*2.1*exp(-max(d.y,0.)*2.8)*(.6+.8*vn(vec2(d.z*5.+uPass*.06,d.y*7.)))); float cliff=smoothstep(-.03-rough*.3,.10+rough*.3,-d.x*.62-d.y+.10*vn(vec2(d.z*9.+uPass*.02,d.y*5.))+.02); c=mix(c,rock,cliff*(1.-.25*uDawn)*uRock); if(uN>0){ vec4 wa=walls((uCar*vec4(p,1.)).xyz,w,rough*.55+.004,-1); c=mix(c,wa.rgb,wa.a); } vec3 road=haze(vec3(w.x,0.,w.z))*.16; c=mix(road,c,up);
   for(int i=0;i<${low ? 7 : NEAR};i++){ vec3 l=uLc[i].xyz-p; float t=dot(l,d); if(t<=0.) continue; vec3 e=l-d*t; float r=.20+rough*t*.75; float q=dot(e,e)/(r*r); c+=${EMBER}*uLc[i].w*(exp(-q)*mix(9.,.26/(r*r),step(.02,rough))+.05*exp(-q*.05)*(1.-rough)); if(d.y<0.){ vec3 m=vec3(l.x,-uLc[i].y-p.y,l.z); float tm=dot(m,d); vec3 g=m-d*tm; c+=${EMBER}*uLc[i].w*.10*exp(-(g.x*g.x+g.z*g.z)/(.10+tm*tm*.004)-g.y*g.y/(1.+tm*tm*.12))*step(0.,tm); } }
   c+=fall(d,rough); return c; }
 /* Light comes into the cabin only through its windows. */
@@ -93,6 +94,7 @@ void main(){ vec3 V=vP-uEyeC; float t=length(V); V/=t; vec3 N=normalize(vN); if(
   // The lanterns that pass, one by one, and their light through the windows.
   for(int i=0;i<${low ? 7 : NEAR};i++){ vec3 l=uLc[i].xyz-vP; float q=dot(l,l); l/=sqrt(q); float k=max(dot(l,N),0.)*uLc[i].w/(q+.3); if(k<.0004) continue; if(cabin) k*=mix(window(vP+N*.01,l)*1.35,1.,out1); else k*=smoothstep(0.,.35,ao); E+=${EMBER}*k*7.5; }
   E+=2.*fallE(N)*(cabin?ao*.5:smoothstep(0.,.6,ao));
+  if(uN>0){ vec3 wp=(uCar*vec4(vP,1.)).xyz; E+=glow(wp,w)*3.1416*(cabin?ao*.8:smoothstep(0.,.5,ao))*(.6+1.1*pow(caus(vec2(wp.x,wp.z*.7+wp.y)*1.2,1.),2.)); }
   float open=cabin?ao*1.5+.09:ao; E+=heaven(normalize(vec3(w.x,abs(w.y)*.8+.15,w.z)))*open*(cabin?1.25:1.05)+haze(w)*open*.35;
   // Road and mist ahead are bright, and shine back in through the windscreen.
   if(cabin){ float in1=(.30+.70*max(dot(N,vec3(0.,.55,-.83)),0.)+.35*max(N.z,0.))*(ao*1.1+.16); E+=(haze(normalize(uCarR*vec3(0.,.05,-1.)))*1.5+vec3(1.,.60,.33)*.30*uHead*uIn)*in1; }

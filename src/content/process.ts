@@ -35,8 +35,8 @@ export const processSteps: ProcessStep[] = [
   },
 ];
 
-/** The licence of the car (CC BY 4.0) asks for its maker's name. */
-export const carCredit = { text: "Car model: Max Hordin", note: "CC BY 4.0, changed", href: "https://sketchfab.com/3d-models/4884caad75044dff9d8824b49d82ac18" } as const;
+/** The licence of the car (CC BY 4.0) asks for its maker's name, and that it was changed; it stands in the footer. */
+export const carCredit = { text: "Car model: Max Hordin (CC BY 4.0, modified)", href: "https://sketchfab.com/3d-models/4884caad75044dff9d8824b49d82ac18" } as const;
 
 export const processSection = {
   eyebrow: "Approach",

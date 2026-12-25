@@ -5,7 +5,7 @@
 import {
   CustomBlending, OneFactor,
   BufferGeometry, Float32BufferAttribute, GLSL3, HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera,
-  RawShaderMaterial, Scene, Vector2, Vector3, WebGLRenderTarget, type IUniform, type Material, type WebGL3DRenderTarget, type WebGLRenderer,
+  RawShaderMaterial, Scene, Vector2, Vector3, Vector4, WebGLRenderTarget, type IUniform, type Material, type WebGL3DRenderTarget, type WebGLRenderer,
 } from "three";
 
 export type Handover = "flood" | "drain" | "fade" | "lens" | "flip" | "cut";
@@ -64,19 +64,24 @@ const UP = `${HEAD} uniform sampler2D t; uniform vec2 px;
 void main(){ vec3 c=vec3(0.); c+=texture(t,vUv+vec2(-2.*px.x,0.)).rgb+texture(t,vUv+vec2(2.*px.x,0.)).rgb+texture(t,vUv+vec2(0.,2.*px.y)).rgb+texture(t,vUv-vec2(0.,2.*px.y)).rgb;
  c+=2.*(texture(t,vUv+px).rgb+texture(t,vUv-px).rgb+texture(t,vUv+vec2(px.x,-px.y)).rgb+texture(t,vUv+vec2(-px.x,px.y)).rgb); o=vec4(c/12.,1.); }`;
 /** The light of the whole picture, one for everything that is drawn. */
-export const GRADE = { uExposure: { value: 1 }, uLift: { value: 0 } };
+export const GRADE = { uExposure: { value: 1 }, uLift: { value: 0 }, uFilm: { value: 0 }, uFilmA: { value: new Vector4(0.66, 1, 0.45, 0.72) } };
 /** Scene light → what the screen shows; v: place on the screen, 0…1. */
-export const TONE = `uniform float uAspect,uExposure,uLift;
+export const TONE = `uniform float uAspect,uExposure,uLift,uFilm; uniform vec4 uFilmA;
 vec3 aces(vec3 v){ v*=.6; const mat3 a=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777); const mat3 b=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
  v=a*v; v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081); return clamp(b*v,0.,1.); }
+/* uFilm: colour as film sees it. Only what is lit strongly keeps the full ember; shade is a warm, faintly violet grey, so that the light has something to stand out against. Strong light goes from ember to white without passing through yellow. */
+vec3 film(vec3 c){ if(uFilm<=0.) return aces(c); float l=dot(c,vec3(.2126,.7152,.0722)), m=max(c.r,max(c.g,c.b))+1e-5; float pure=smoothstep(uFilmA.w,uFilmA.w+.22,1.-min(c.g*.35+c.b*.65,c.r)/m)*smoothstep(.02,.22,m); c=mix(c,vec3(1.045,.965,1.17)*l,uFilm*uFilmA.x*exp(-l*uFilmA.y)*(1.-pure)); c*=pow((dot(c,vec3(.2126,.7152,.0722))+.004)/.13,.11*uFilm); vec3 a=aces(c); m=max(c.r,max(c.g,c.b))+1e-5; float t=aces(vec3(m)).r; vec3 p=mix(c/m*t,vec3(1.,.94,.84)*t,.85*smoothstep(1.2,12.,m)); return mix(a,p,uFilm*uFilmA.z); }
 /* uLift opens the shadows: colour is kept, black stays black, what is lit already is left alone. */
-vec3 shown(vec3 c,vec2 v){ vec2 d=(v-.5)*vec2(min(uAspect,1.),1.); c*=1.-dot(d,d)*(.7-uLift); c*=max(1.,pow(.3/(max(c.r,max(c.g,c.b))+.012),uLift)); c=aces(c*uExposure); return mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(1./2.4))-.055,step(.0031308,c)); }`;
+vec3 shown(vec3 c,vec2 v){ vec2 d=(v-.5)*vec2(min(uAspect,1.),1.); c*=1.-dot(d,d)*(.7-uLift); c*=max(1.,pow(.3/(max(c.r,max(c.g,c.b))+.012),uLift)); c=film(c*uExposure); return mix(c*12.92,1.055*pow(max(c,vec3(.0031308)),vec3(1./2.4))-.055,step(.0031308,c)); }`;
 const FINAL = `${HEAD} uniform sampler2D t,tBloom; uniform float uBloom; uniform vec3 uSize;
 ${TONE}
 /* Enlarged with a cubic curve (Catmull-Rom in five taps): edges and letters stay firm. */
 vec4 large(vec2 v){ vec2 p=v*uSize.xy, c=floor(p-.5)+.5, f=p-c, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), w=w1+w2, a=(c-1.)/uSize.xy, m=(c+w2/w)/uSize.xy, b=(c+2.)/uSize.xy;
  vec4 s=textureLod(t,m,0.), k=s*w.x*w.y; k+=textureLod(t,vec2(m.x,a.y),0.)*w.x*w0.y+textureLod(t,vec2(m.x,b.y),0.)*w.x*w3.y+textureLod(t,vec2(a.x,m.y),0.)*w0.x*w.y+textureLod(t,vec2(b.x,m.y),0.)*w3.x*w.y; k/=w.x*w.y+w.x*(w0.y+w3.y)+w.y*(w0.x+w3.x); return vec4(clamp(k.rgb,s.rgb*.5,s.rgb*2.+.02),clamp(k.a,0.,1.)); }
-void main(){ vec4 s=uSize.z>.5?large(vUv):texture(t,vUv); vec3 c=shown(s.rgb+texture(tBloom,vUv).rgb*uBloom,vUv);
+void main(){ vec4 s=uSize.z>.5?large(vUv):texture(t,vUv);
+ // A lens does not bring all colours to the same place: towards the corners they part a little.
+ if(uFilm>0.){ vec2 e=vUv-.5; e*=dot(e,e)*.0075*uFilm; vec3 m=texture(t,vUv).rgb; s.r=max(s.r+texture(t,vUv+e).r-m.r,0.); s.b=max(s.b+texture(t,vUv-e).b-m.b,0.); }
+ vec3 c=shown(s.rgb+texture(tBloom,vUv).rgb*uBloom,vUv);
  // Half a step of ordered dither: dark gradients would band otherwise. Not visible as grain.
  float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); c+=(n-.5)/255.;
  o=vec4(c*s.a,s.a); }`;

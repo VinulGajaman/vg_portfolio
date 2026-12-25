@@ -1292,12 +1292,16 @@ html.has-cursor [data-cursor="play"] * {
   --screens: 10 !important;
 }
 /* The night drive is told in as many screens as it is scrolled. */
+/* The film of the Work takes longer to say goodbye. */
+.film #work {
+  --screens: 16 !important;
+}
 .drive #process {
-  --screens: 10 !important;
+  --screens: 13 !important;
 }
 .drive #process .journey-beat::before,
 .drive #process .step-n,
-html:not(.drive) :is(.car-credit, .drive-hint) {
+html:not(.drive) .drive-hint {
   display: none;
 }
 .drive #process .journey-beat {
@@ -1306,18 +1310,8 @@ html:not(.drive) :is(.car-credit, .drive-hint) {
 .drive #process .journey-beat .type-body {
   color: var(--color-ink);
 }
-.drive #process .car-credit {
-  inset: auto var(--gutter) max(10px, env(safe-area-inset-bottom));
-  width: auto;
-  height: auto;
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.4;
-  text-align: right;
-  color: rgb(255 242 234 / 0.62);
-}
 @media (min-width: 810px) and (min-aspect-ratio: 1/1) {
-  .drive #process .journey-beat:not(.journey-beat--head, .car-credit, .drive-hint) {
+  .drive #process .journey-beat:not(.journey-beat--head, .drive-hint) {
     inset: 31vh 5vw auto auto;
     width: min(27vw, 470px);
     margin: 0;
@@ -1328,13 +1322,9 @@ html:not(.drive) :is(.car-credit, .drive-hint) {
     line-height: 1.42;
     letter-spacing: -0.012em;
   }
-  .drive #process .car-credit {
-    inset: auto max(var(--gutter), 2.6vw) max(12px, env(safe-area-inset-bottom)) auto;
-    text-align: right;
-  }
 }
 @media (max-width: 809px), (max-aspect-ratio: 1/1) {
-  .drive #process .journey-beat:not(.journey-beat--head, .car-credit, .drive-hint) {
+  .drive #process .journey-beat:not(.journey-beat--head, .drive-hint) {
     bottom: max(44px, calc(env(safe-area-inset-bottom) + 34px));
   }
 }
@@ -1361,9 +1351,132 @@ html:not(.drive) :is(.car-credit, .drive-hint) {
     inset: 128px auto auto 50%;
   }
 }
-.car-credit a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* The Work: titles are light in the air (three/cinema/words.ts); here is only the small print, set like the credits of a film. */
+.cinema #work .journey-beat::before,
+.cinema #work .reel .journey-title {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.cinema #work .journey-beat::before {
+  display: none;
+}
+.cinema #work .journey-beat {
+  text-shadow: 0 0 22px rgb(14 4 1 / 0.8), 0 0 4px rgb(14 4 1 / 0.5);
+}
+.reel-n {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.reel .type-body {
+  margin-top: 12px;
+  color: var(--color-ink);
+  text-wrap: pretty;
+}
+.reel-link {
+  display: inline-block;
+  margin-top: 16px;
+  padding-block: 6px;
+  color: var(--color-ink);
+  border-bottom: 1px solid var(--color-accent);
+}
+.cinema #work .reel-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  inset: auto auto 11vh 50%;
+  width: max-content;
+  margin: 0;
+  translate: -50% 0;
+  text-shadow: none;
+}
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .cinema #work .reel-end {
+    inset: 12px auto auto 50%;
+    scale: 0.72;
+    transform-origin: top;
+  }
+  .cinema #work .reel-hint {
+    display: none;
+  }
+}
+.reel-hint {
+  margin-top: 14px;
+  text-align: center;
+  text-shadow: 0 0 14px rgb(14 4 1 / 0.8);
+}
+/* A picture in the water is a link. */
+html[data-cursor="link"] {
+  cursor: pointer;
+}
+@media (min-width: 810px) and (min-aspect-ratio: 1/1) {
+  .cinema #work .reel {
+    inset: auto 5vw 7.4vh auto;
+    width: min(27vw, 460px);
+    margin: 0;
+  }
+  .reel .type-body {
+    font-size: clamp(14px, 1.08vw, 20px);
+    line-height: 1.45;
+  }
+}
+@media (max-width: 809px), (max-aspect-ratio: 1/1) {
+  .reel-n {
+    font-size: 13px;
+  }
+  .cinema #work .reel {
+    bottom: max(30px, calc(env(safe-area-inset-bottom) + 22px));
+  }
+  .reel .type-body {
+    font-size: 15px;
+    line-height: 1.42;
+  }
+}
+/* On the film they stand in the dark frame under the picture, within its edges. */
+@media (min-width: 810px) and (min-aspect-ratio: 1/1) {
+  .film #work .reel {
+    inset: auto max(5vw, calc(47vw - 49vh)) 5.4vh auto;
+    width: min(27vw, 45vh);
+  }
+  .film .reel-n {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    font-size: clamp(11px, 1.58vh, 16px);
+  }
+  .film .reel .type-body {
+    margin-top: 8px;
+    font-size: clamp(12.5px, 1.86vh, 19px);
+    line-height: 1.42;
+  }
+  .film .reel-link {
+    margin-top: 8px;
+  }
+  .film #work .reel-end {
+    bottom: 6.5vh;
+  }
+}
+/* A phone held sideways: the picture needs the room, so only the label and the link stay in sight. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .cinema #work .reel {
+    inset: auto 5vw 6vh auto;
+    width: auto;
+    text-align: right;
+  }
+  .reel-n {
+    justify-content: flex-end;
+    font-size: 12px;
+  }
+  .reel .type-body {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .reel-link {
+    margin-top: 4px;
+  }
 }
 .paper #expertise {
   --screens: 12 !important;

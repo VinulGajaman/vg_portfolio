@@ -3,7 +3,11 @@ export type AboutScene = "whale" | "moon" | "shoal";
 
 export const ABOUT_SCENE: AboutScene = "shoal";
 
+/** The address the visitor came in by decides, for the whole visit. */
+let chosen: AboutScene | null = null;
+
 export function aboutScene(): AboutScene {
+  if (chosen) return chosen;
   const asked = new URLSearchParams(window.location.search).get("about");
-  return asked === "moon" || asked === "whale" || asked === "shoal" ? asked : ABOUT_SCENE;
+  return (chosen = asked === "moon" || asked === "whale" || asked === "shoal" ? asked : ABOUT_SCENE);
 }

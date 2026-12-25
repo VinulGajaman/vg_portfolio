@@ -23,7 +23,7 @@ import { loadPictures } from "./cinema/pictures";
 import { Shaft } from "./chapters/shaft";
 import type { Chapter, Tier } from "./types";
 import { workScene } from "./work-scene";
-import { YEARS, FILM, FLIGHT, PAPER, DRIVE, lengthen } from "./script";
+import { YEARS } from "./script";
 
 function steel(color: number, roughness: number, metalness = 1) {
   return new MeshStandardMaterial({ color: new Color(color), roughness, metalness });
@@ -56,6 +56,8 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     return t;
   };
   const s = tier === "high" ? "" : "_s";
+  // Asked for now: the visitor may have opened another page by the time they are needed.
+  const files2 = [...document.querySelectorAll<HTMLElement>("[data-picture]")].map((e) => e.dataset.picture || undefined);
   const about = aboutScene();
   // Everything that comes over the network, at once.
   const expert = expertiseScene();
@@ -178,9 +180,6 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     stack.drop.print(i);
   }
   await breathe();
-  if (expert === "flight") lengthen(FLIGHT);
-  if (expert === "paper") lengthen(PAPER);
-  for (const k of ["silk", "meteor", "flight", "paper"]) document.documentElement.classList.toggle(k, expert === k);
   const model2 = fall ? await (await extra.meteor!).loadMeteor(fall, breathe) : null;
   await breathe();
   const board = extra.flight ? new (await extra.flight).Flight(ctx, ocean, model2!)
@@ -194,12 +193,9 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   const sheet = board instanceof Paper ? board : new Paper(ctx, stack);
   await breathe();
   const drive = new Drive(ctx, sheet, ocean, await loadCar(car), job === "cinema");
-  lengthen(DRIVE, "process");
-  document.documentElement.classList.add("drive");
   await breathe();
   make(drive);
   // Work. The former scene, a vault, is in chapters/vault.ts: new Vault(ctx, root(vault.glb), materials, numbers), into "lens", shift 1.05.
-  const files2 = [...document.querySelectorAll<HTMLElement>("[data-picture]")].map((e) => e.dataset.picture || undefined);
   const pictures = await loadPictures(engine.renderer, files2, tier === "low", breathe);
   await breathe();
   const small = (w: readonly string[]) => w.map((t, i) => (i ? t.toLowerCase() : t[0] + t.slice(1).toLowerCase()));
@@ -207,11 +203,6 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   const cinema: Chapter = extra.film
     ? new (await extra.film).Film(ctx, drive, pictures, (await past)!, titles)
     : new (await extra.cinema!).Cinema(ctx, drive, ocean, pictures, titles);
-  if (job === "film") {
-    lengthen(FILM, "work");
-    document.documentElement.classList.add("film");
-  }
-  document.documentElement.classList.add("cinema");
   await breathe();
   make(cinema);
   await breathe();

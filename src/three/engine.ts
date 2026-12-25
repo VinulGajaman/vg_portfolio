@@ -131,8 +131,9 @@ export class Engine {
   }
 
   resize() {
-    const w = this.canvas.clientWidth;
-    const h = this.canvas.clientHeight;
+    // Off the page (it goes on being built while a project is open) it takes the size of the window.
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
     if (!w || !h) return;
     this.size.set(w, h);
     if (this.canvas.width !== Math.floor(w * this.view) || this.canvas.height !== Math.floor(h * this.view)) {

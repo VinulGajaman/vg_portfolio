@@ -4,16 +4,20 @@
  * The 3D journey's canvas and its scroll clock. One fixed canvas sits between the sticky hero and
  * the sections; it only draws while a journey section is on screen. The copy is normal DOM
  * ([data-beat]) and is faded by the same scroll position, so the two can never drift apart.
+ * The world itself outlives this component (world.ts): coming back from a project finds it ready.
  * Without WebGL 2, or with reduced motion, <html> gets `journey-off` and the page is a plain,
  * readable document.
  */
 import { useEffect, useRef, useState } from "react";
-import { gsap, ScrollTrigger } from "@/lib/gsap";
+import { gsap, isRestoring, ScrollTrigger } from "@/lib/gsap";
 import { getScrollY } from "@/lib/scroll";
 import { useReducedMotion } from "@/lib/hooks";
 import { getUI, subscribeUI } from "@/lib/store";
 import type { Engine } from "@/three/engine";
 import { journeyLoad } from "@/lib/journey-load";
+import { loading } from "@/lib/loading";
+import { closeWorld, openWorld } from "./world";
+import { dress, undress } from "@/three/staging";
 import { fromStory, toStory } from "@/three/script";
 
 const smooth = (x: number) => {
@@ -21,7 +25,7 @@ const smooth = (x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Comes back while the splash covers the page, or when it is over and the hero has made its entrance. */
+/** Comes back while the splash or the loading screen covers the page, or when the hero has made its entrance. */
 let since = 0;
 if (typeof window !== "undefined")
   subscribeUI(() => {
@@ -31,7 +35,7 @@ if (typeof window !== "undefined")
 async function quiet() {
   for (;;) {
     const ui = getUI();
-    if (ui.preloader ? !ui.leaving : !ui.transitioning && since && performance.now() - since > 2600) return;
+    if (ui.preloader ? !ui.leaving : !ui.transitioning && (loading.on || (since && performance.now() - since > 2600))) return;
     await new Promise((ok) => setTimeout(ok, 50));
   }
 }
@@ -46,20 +50,24 @@ function weak() {
   return /intel(?!.*\barc\b)|radeon(\(tm\))?( vega \d+)? graphics|swiftshader|llvmpipe|basic render/i.test(name);
 }
 
+/** Longer than this nobody is kept from the copy; the world then comes in behind it. */
+const PATIENCE_MS = 20000;
+
 type Beat = { el: HTMLElement; id: string; fill: [number, number] | null; from: number; to: number; top: number; height: number; shown: number; edge: number };
 
 export function JourneyCanvas() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const waitRef = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   /** Counts up when the graphics driver takes the context away (phones do, after switching apps). */
   const [life, setLife] = useState(0);
 
   useEffect(() => {
-    const canvas = ref.current;
+    const host = ref.current;
     const html = document.documentElement;
-    if (!canvas) return;
+    if (!host) return;
     if (reduce) {
+      closeWorld();
+      undress();
       journeyLoad.reach(1);
       html.classList.add("journey-off");
       ScrollTrigger.refresh();
@@ -69,10 +77,16 @@ export function JourneyCanvas() {
     let dead = false;
     let beats: Beat[] = [];
     let visible = false;
+    dress();
+    const low = () => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 810 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 || weak();
+    const world = typeof WebGL2RenderingContext === "undefined" ? null : openWorld(() => (low() ? "low" : "high"), quiet);
+    const canvas = world?.canvas;
+    if (canvas) canvas.style.visibility = "hidden";
 
     const off = () => {
       // Nothing to wait for any more.
       journeyLoad.reach(1);
+      undress();
       html.classList.add("journey-off");
       html.classList.remove("journey-ready");
       ScrollTrigger.refresh();
@@ -123,21 +137,25 @@ export function JourneyCanvas() {
       mouse?.on?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
     };
 
+    const born = performance.now();
+    let covered = 0;
+    let drawn = 0;
     const tick = (_: number, ms: number) => {
       const y = getScrollY();
       text(y);
       const on = engine ? engine.render(y, ms / 1000) : false;
       if (on !== visible) {
         visible = on;
-        canvas.style.visibility = on ? "visible" : "hidden";
+        if (canvas) canvas.style.visibility = on ? "visible" : "hidden";
       }
       hover();
       // Whoever is quicker than the 3D world sees how far it is, never an empty page.
-      const bar = waitRef.current;
-      if (bar) {
-        const late = !engine && !html.classList.contains("journey-off") && y > window.innerHeight * 0.25;
-        bar.dataset.on = late ? "1" : "0";
-        if (late) bar.style.setProperty("--load", journeyLoad.value.toFixed(3));
+      if (engine ? ++drawn > 3 : html.classList.contains("journey-off") || y < window.innerHeight * 0.6 || (covered && performance.now() - covered > PATIENCE_MS)) {
+        if (covered) loading.end("journey");
+      } else if (!engine && !covered && !isRestoring() && !getUI().preloader) {
+        covered = performance.now();
+        // Coming back to this very place: there is nothing to see before it, so it covers at once.
+        loading.start("journey", { progress: () => journeyLoad.value, now: covered - born < 1500 });
       }
     };
 
@@ -207,14 +225,21 @@ export function JourneyCanvas() {
       engine?.resize();
       measure();
     };
-    const onLost = (e: Event) => {
-      e.preventDefault();
+    const onLost = () => {
       engine = null;
       // Build the world again on a fresh canvas. If it keeps happening, stay with the plain page.
       if (life < 4) setLife(life + 1);
       else off();
     };
 
+    const show = (e: Engine) => {
+      engine = e;
+      html.classList.add("journey-ready");
+      onSize();
+    };
+    // Already there: shown from the first frame on, without fading in.
+    if (world?.engine) show(world.engine);
+    if (canvas) host.appendChild(canvas);
     measure();
     gsap.ticker.add(tick);
     ScrollTrigger.addEventListener("refresh", measure);
@@ -227,34 +252,26 @@ export function JourneyCanvas() {
     window.addEventListener("touchmove", onTouchMove, { passive: false });
     window.addEventListener("contextmenu", onMenu);
     document.addEventListener("focusin", onFocus);
-    canvas.addEventListener("webglcontextlost", onLost);
+    canvas?.addEventListener("webglcontextlost", onLost);
     const ro = new ResizeObserver(onSize);
     ro.observe(document.body);
 
-    const low = window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 810 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 || weak();
-    const start = async () => {
-      if (dead) return;
-      if (typeof WebGL2RenderingContext === "undefined") return off();
-      try {
-        const { createJourney } = await import("@/three/create");
-        if (dead) return;
-        const e = await createJourney(canvas, low ? "low" : "high", quiet);
-        if (dead) return e.dispose();
-        engine = e;
-        onSize();
-        html.classList.add("journey-ready");
-        journeyLoad.reach(1);
-      } catch (err) {
-        console.error("3D journey could not start", err);
-        off();
-      }
-    };
-    const id = window.setTimeout(start, 30);
+    if (!world) off();
+    else if (!engine)
+      world.ready.then(
+        (e) => {
+          if (!dead) show(e);
+        },
+        (err) => {
+          if (dead) return;
+          console.error("3D journey could not start", err);
+          off();
+        },
+      );
 
     return () => {
       dead = true;
-      journeyLoad.reset();
-      clearTimeout(id);
+      loading.end("journey");
       gsap.ticker.remove(tick);
       ro.disconnect();
       ScrollTrigger.removeEventListener("refresh", measure);
@@ -269,22 +286,13 @@ export function JourneyCanvas() {
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("contextmenu", onMenu);
       document.removeEventListener("focusin", onFocus);
-      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas?.removeEventListener("webglcontextlost", onLost);
+      canvas?.remove();
       html.classList.remove("journey-ready", "journey-off");
       delete html.dataset.cursor;
-      engine?.dispose();
       beats.forEach((b) => b.el.removeAttribute("style"));
     };
   }, [reduce, life]);
 
-  // A fresh canvas per mode: a disposed WebGL context cannot be reused.
-  return (
-    <>
-      <canvas key={reduce ? "off" : life} ref={ref} aria-hidden className="journey-canvas" />
-      <div ref={waitRef} aria-hidden className="journey-wait" data-on="0">
-        <span>Loading</span>
-        <i />
-      </div>
-    </>
-  );
+  return <div ref={ref} data-journey className="contents" />;
 }

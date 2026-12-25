@@ -1109,6 +1109,161 @@ html.has-cursor [data-cursor="play"] * {
   }
 }
 
+/* ----------------------------- Loading: <Dawn> ---------------------------- */
+
+:is(.dawn, .dawn-cover) {
+  --sun: clamp(150px, 30vmin, 300px);
+}
+/* --dawn: 0 = below the horizon, 1 = up. Only transform and opacity follow it, each by its own transition:
+   those go on smoothly while scripts keep the page busy. */
+.dawn {
+  --dawn: 0;
+  position: relative;
+  width: 100%;
+}
+.dawn-sea::before,
+.dawn :is(i, .dawn-rise) {
+  transition: transform 0.9s ease-out, opacity 0.9s ease-out;
+}
+.dawn i {
+  position: absolute;
+  display: block;
+}
+.dawn-sky {
+  position: relative;
+  height: calc(var(--sun) * 1.1);
+  /* The sea hides what is below the horizon; to the sides and above the glow runs free. */
+  clip-path: inset(-100vmax -100vmax 0 -100vmax);
+}
+.dawn-haze {
+  left: 50%;
+  bottom: 0;
+  width: calc(var(--sun) * 5.4);
+  height: calc(var(--sun) * 1.7);
+  transform: translateX(-50%);
+  opacity: calc(0.35 + var(--dawn) * 0.65);
+  background: radial-gradient(50% 100% at 50% 100%, rgb(246 88 2 / 0.42), rgb(214 58 0 / 0.16) 45%, transparent);
+}
+.dawn-rise {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: var(--sun);
+  height: var(--sun);
+  margin-left: calc(var(--sun) / -2);
+  transform: translateY(calc((0.93 - var(--dawn) * 0.93) * 100%));
+}
+.dawn-glow {
+  inset: -95%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 106 26 / 0.5) 30%, rgb(246 88 2 / 0.17) 55%, transparent);
+}
+.dawn-sun {
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(#ff7a2c, #f65802 52%, #d23c00);
+  box-shadow: 0 0 calc(var(--sun) * 0.09) rgb(255 100 20 / 0.6);
+}
+.dawn-line {
+  left: 50%;
+  width: calc(var(--sun) * 5);
+  max-width: 100vw;
+  height: 1px;
+  transform: translateX(-50%);
+  opacity: calc(0.45 + var(--dawn) * 0.55);
+  background: linear-gradient(90deg, transparent, rgb(246 88 2 / 0.35) 25%, #ff8a4a 50%, rgb(246 88 2 / 0.35) 75%, transparent);
+}
+.dawn-sea {
+  position: relative;
+  height: var(--sun);
+}
+.dawn-sea::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: calc(var(--sun) * 4.4);
+  height: 100%;
+  transform: translateX(-50%);
+  opacity: calc(0.25 + var(--dawn) * 0.75);
+  background: radial-gradient(50% 100% at 50% 0, rgb(246 88 2 / 0.26), rgb(180 50 0 / 0.08) 50%, transparent);
+}
+.dawn-sea i {
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, #f65802 22%, #ff8038 50%, #f65802 78%, transparent);
+  animation: dawn-glint 3s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes dawn-glint {
+  from {
+    transform: translateX(-4%) scaleX(0.72);
+  }
+  to {
+    transform: translateX(5%) scaleX(1.12);
+  }
+}
+/* Nobody knows how long: half up, slowly breathing. */
+.dawn[data-free] {
+  --dawn: 0.6;
+}
+.dawn[data-free] .dawn-rise {
+  animation: dawn-breathe 2.6s ease-in-out infinite alternate;
+}
+@keyframes dawn-breathe {
+  from {
+    transform: translateY(58%);
+  }
+  to {
+    transform: translateY(34%);
+  }
+}
+/* Under a title. */
+.dawn-low {
+  --sun: 84px;
+  position: absolute;
+  inset: auto 0 8svh;
+}
+.dawn-cover {
+  position: fixed;
+  z-index: 65;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  overflow: hidden;
+  /* A warm evening sky down to the horizon, and the darker sea below it. */
+  --sea: calc(50% + var(--sun) * 0.05);
+  background: linear-gradient(#120c0a, #2a150d calc(var(--sea) * 0.62), #552410 var(--sea), #26110a var(--sea), #150b08 82%, #0e0908);
+  animation: dawn-in 0.35s ease-out;
+}
+.dawn-cover[data-state="now"] {
+  animation: none;
+}
+/* The sun comes all the way up, and the place itself appears in its light. */
+.dawn-cover[data-state="out"] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.85s cubic-bezier(0.5, 0, 0.3, 1);
+}
+.dawn-cover .dawn {
+  transition: scale 1s ease-in;
+}
+.dawn-cover[data-state="out"] .dawn {
+  scale: 1.1;
+}
+@keyframes dawn-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dawn *,
+  .dawn-cover {
+    animation: none !important;
+  }
+}
+
 /* ------------------------------ 3D journey ------------------------------- */
 
 .journey-canvas {
@@ -1124,39 +1279,6 @@ html.has-cursor [data-cursor="play"] * {
   /* Whoever is quicker than the 3D world sees it fade in. */
   opacity: 0;
   transition: opacity 0.9s;
-}
-/* Only on slow connections, when someone scrolls on before the 3D world is there. */
-.journey-wait {
-  position: fixed;
-  z-index: 3;
-  /* Where the picture will be: right of the copy, on phones below it. */
-  left: 74%;
-  top: 46svh;
-  width: min(220px, 50vw);
-  transform: translateX(-50%);
-  text-align: center;
-  font-size: 13px;
-  color: rgb(255 255 255 / 0.65);
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.4s, visibility 0.4s;
-}
-.journey-wait[data-on="1"] {
-  opacity: 1;
-  visibility: visible;
-}
-.journey-wait i {
-  display: block;
-  height: 1px;
-  margin-top: 12px;
-  background: linear-gradient(var(--color-accent), var(--color-accent)) no-repeat 0 0 / calc(var(--load, 0) * 100%) 100%, rgb(255 255 255 / 0.18);
-}
-@media (max-width: 809px) {
-  .journey-wait {
-    left: 50%;
-    top: 56svh;
-  }
 }
 .journey-ready .journey-canvas {
   opacity: 1;

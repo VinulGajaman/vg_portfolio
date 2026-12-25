@@ -10,6 +10,7 @@ import { SmoothScroll } from "@/components/motion/SmoothScroll";
 import { PageTransitionProvider } from "@/components/motion/PageTransition";
 import { Cursor } from "@/components/motion/Cursor";
 import { Preloader } from "@/components/motion/Preloader";
+import { LoadingScreen } from "@/components/motion/LoadingScreen";
 import { ScrollProgress } from "@/components/motion/ScrollProgress";
 import { Nav } from "@/components/layout/Nav";
 import { CompactNav } from "@/components/layout/CompactNav";
@@ -103,6 +104,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </SmoothScroll>
           <ScrollProgress />
           <Cursor />
+          <LoadingScreen />
           <Preloader />
         </Providers>
       </body>

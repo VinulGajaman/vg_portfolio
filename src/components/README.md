@@ -24,6 +24,7 @@ All motion code: import `gsap`, `ScrollTrigger`, `SplitText`, `useMotion`, `once
 | `StickyHero` | `children, coverSelector='#about', contentClassName`; layers: `data-hero-depth="0.31" data-hero-depth-scale="1.06"` | §3.2 |
 | `Curtain` | place as first child of `#about` (content at z 4) | §3.3 |
 | `Cursor`, `Preloader`, `Grain`, `ScrollProgress`, `SmoothScroll`, `PageTransitionProvider` | mounted once in `app/layout.tsx`; cursor states via `data-cursor="view\|open\|copy\|play\|hide"` + `data-cursor-label` | §2.4, §2.5 |
+| `Dawn` | loading sign (sun over the sea), any size: `<Dawn progress={() => 0…1} />`, or without `progress` when nobody knows how long; full screen from anywhere: `loading.start("name", { progress })` / `loading.end("name")` in `lib/loading` | |
 | `TransitionLink` | next/link props + `transitionTitle?`; `usePageTransition().navigate(href, title?)` | §2.5 U15 |
 | `AmbientGlow` | `preset: a\|b\|c` or `blobs`, `parallax=.15` (inside a positioned section) | §1.6 |
 | `Spotlight` | `as='div'` polymorphic wrapper; content above needs `relative` | §1.6 |

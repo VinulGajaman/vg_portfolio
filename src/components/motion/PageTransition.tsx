@@ -10,6 +10,7 @@
  * Hash links to home from a detail page scroll to the anchor before the reveal.
  * Back/Forward: no cover; scroll restored by hand (history.scrollRestoration = "manual",
  * sessionStorage "vg-scroll:<path>"), then a 0.3s fade-in. Reduced motion: 200ms crossfade.
+ * A page that is slow to come over the network shows <Dawn>: under the title, or over the empty page.
  */
 import {
   createContext,
@@ -26,6 +27,8 @@ import { getScrollY, lockScroll, scrollToTarget, unlockScroll } from "@/lib/scro
 import { resetIntro, setUI, startIntro } from "@/lib/store";
 import { prefersReducedMotion } from "@/lib/hooks";
 import { isPlus } from "@/lib/motion-tokens";
+import { loading } from "@/lib/loading";
+import { Dawn } from "@/components/ui/Dawn";
 import { getProject } from "@/content/projects";
 import { RevealText } from "./RevealText";
 
@@ -71,6 +74,9 @@ function readScroll(path: string): number {
   }
 }
 
+/** Quicker than this, nobody needs to be told that a page is on its way. */
+const SLOW_MS = 450;
+
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 export function PageTransitionProvider({ children }: { children: ReactNode }) {
@@ -81,10 +87,12 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   const busy = useRef(false);
   const waiter = useRef<(() => void) | null>(null);
   const popPending = useRef(false);
+  const late = useRef(0);
   const lastPath = useRef(pathname);
   const [title, setTitle] = useState("");
   const [titleKey, setTitleKey] = useState(0);
   const [titleOn, setTitleOn] = useState(false);
+  const [slow, setSlow] = useState(false);
 
   // Manual scroll restoration (§2.4).
   useEffect(() => {
@@ -96,6 +104,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       popPending.current = true;
       const main = document.getElementById("main");
       if (main) main.style.opacity = "0";
+      clearTimeout(late.current);
+      late.current = window.setTimeout(() => loading.start("page", { now: true }), SLOW_MS);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -104,6 +114,8 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   // Route changed.
   useEffect(() => {
     lastPath.current = pathname;
+    clearTimeout(late.current);
+    loading.end("page");
     if (waiter.current) {
       const resolve = waiter.current;
       waiter.current = null;
@@ -160,13 +172,19 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       const routeChanged = new Promise<void>((resolve) => {
         waiter.current = resolve;
       });
+      const go = async () => {
+        const id = window.setTimeout(() => setSlow(true), SLOW_MS);
+        router.push(url.pathname + url.search, { scroll: false });
+        await routeChanged;
+        clearTimeout(id);
+        setSlow(false);
+      };
 
       if (reduce) {
         gsap.set(dark, { autoAlpha: 0, yPercent: 0, skewY: 0 });
         await gsap.to(dark, { autoAlpha: 1, duration: 0.2, ease: "out" });
         resetIntro();
-        router.push(url.pathname + url.search, { scroll: false });
-        await routeChanged;
+        await go();
         scrollToTarget(url.hash || 0, { immediate: true, force: true });
         ScrollTrigger.refresh();
         startIntro();
@@ -183,8 +201,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
           .call(() => setTitleOn(true), [], 0.4);
         await cover;
         resetIntro();
-        router.push(url.pathname + url.search, { scroll: false });
-        await routeChanged;
+        await go();
         scrollToTarget(0, { immediate: true, force: true });
         if (url.hash) scrollToTarget(url.hash, { immediate: true, force: true });
         await nextFrame();
@@ -230,6 +247,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
             {title}
           </RevealText>
         )}
+        {slow && <Dawn className="dawn-low" />}
       </div>
     </PageTransitionContext.Provider>
   );

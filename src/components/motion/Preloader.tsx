@@ -27,7 +27,7 @@ import { gsap, ScrollTrigger } from "@/lib/gsap";
 import { isPlus } from "@/lib/motion-tokens";
 import { lockScroll, unlockScroll } from "@/lib/scroll";
 import { setUI, startIntro } from "@/lib/store";
-import { journeyLoad } from "@/lib/journey-load";
+import { creep, journeyLoad } from "@/lib/journey-load";
 import { startMusic } from "@/components/ui/SoundToggle";
 import { EnterButton } from "./EnterButton";
 
@@ -82,8 +82,7 @@ export function Preloader() {
 
     let real = 0;
     let given = false;
-    // Between two steps of the 3D world the count creeps on, slower and slower, so that it never looks stuck.
-    const world = !!document.querySelector(".journey-canvas");
+    const world = !!document.querySelector("[data-journey]");
     let crept = 0;
     let last = performance.now();
     const whole = () => {
@@ -91,8 +90,7 @@ export function Preloader() {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (!world) return real;
-      const v = given ? 1 : journeyLoad.value;
-      crept = v >= 1 ? 1 : Math.max(v, crept + (Math.min(0.97, v + 0.22) - crept) * (1 - Math.exp(-dt / 4)));
+      crept = creep(crept, given ? 1 : journeyLoad.value, dt);
       return real * 0.2 + crept * 80;
     };
     let fontsPart = 0;

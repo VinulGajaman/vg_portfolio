@@ -14,6 +14,7 @@ import { crust, frame, MOLTEN, PAGE, type Piece, SKIN } from "../lava/crust";
 import { grain, HEAT, net, SWELL } from "../lava/glsl";
 import { BIG, OVER, Spill, THREADS } from "../lava/spill";
 import { SOURCES, Steam } from "../lava/steam";
+import { FRAME } from "../lava/moons";
 import { Stones } from "../lava/stones";
 import { Waves } from "../lava/waves";
 
@@ -27,6 +28,9 @@ export const LAST = 1.94;
 const facing = (yaw: number, down: number) => new Vector3(Math.sin(yaw * RAD), -down, Math.cos(yaw * RAD)).normalize();
 const FACES = [facing(-3, 0.27), facing(-96, 0.10)];
 const FLOWER = facing(44, 0.10);
+/** Between these places the nine stones come out of the fire; the plates close behind the last of them. */
+const OUT = [0.592, 0.737];
+const petals = (q: number) => ss(0.395, 0.475, q) * (1 - ss(0.688, 0.745, q));
 /** From where the lava in the sea is seen. */
 const POUR = 31;
 /** The two clocks: seconds that have passed at least at a place of the story. */
@@ -234,9 +238,13 @@ export class Lava implements Chapter {
     two.y = Math.max(two.y, 1.2);
     const five = page(FACES[1], SKIN + d5, 1.3);
     const half = Math.tan((this.camera.fov * RAD) / 2);
-    const [cw, ch] = tall ? [4.1, 8.3] : [10.9, 7.3];
-    const far = Math.max(ch / half / 0.96, cw / (half * this.camera.aspect) / 0.96) + 1.5;
-    this.eye.set(0, 0, far);
+    // The nine stones: all of them in the picture, the highest just under the menu; how far, and what the lens looks at.
+    const F = FRAME[tall];
+    const [roof, floor] = tall ? [0.86, 1] : [0.88, 0.94];
+    const see = Math.max((F.top - F.low) / (roof + floor), F.half / this.camera.aspect);
+    const [far, middle] = [see / half, F.top - roof * see];
+    const stand = lerp(0.4, 1.2, tall);
+    this.eye.set(-0.03 * far, stand, far);
     // Lava in the sea: wide, the names beside it; tall, before it.
     const D = lerp(13.6, 16.5, portrait);
     const side = facing(POUR + 90, 0);
@@ -261,10 +269,10 @@ export class Lava implements Chapter {
       { p: 0.430, at: pol(22, lerp(14.5, 19, portrait), 2.4), to: mid(0, -0.2) },
       { p: READS[1][0], at: two, to: page(FLOWER, MOLTEN, 0.53), still: true },
       { p: READS[1][1], at: two.clone().lerp(mid(0.53), 0.06).addScaledVector(facing(44 + 90, 0), -0.3), to: page(FLOWER, MOLTEN, 0.53), still: true },
-      { p: 0.625, at: pol(34, far * 0.72, 3.6), to: mid(0.7) },
-      { p: 0.685, at: pol(9, far * 0.95, 5.8), to: mid(0.7, lerp(0.8, 2.4, portrait)) },
-      { p: READS[2][0], at: pol(-2, far, lerp(4.4, 6.2, portrait)), to: mid(0.7, lerp(0.9, 3.2, portrait)), still: true },
-      { p: READS[2][1], at: pol(2.5, far * 0.96, lerp(4.2, 6.0, portrait)), to: mid(0.7, lerp(0.9, 3.2, portrait)), still: true },
+      { p: 0.625, at: pol(34, far * 0.70, 3.8), to: mid(0.7, middle * 0.35) },
+      { p: 0.685, at: pol(10, far * 0.93, 5.4), to: mid(0.7, middle * 0.9) },
+      { p: READS[2][0], at: pol(-2, far, H.y + 0.9 + stand), to: mid(0.7, middle), still: true },
+      { p: READS[2][1], at: pol(2.5, far * 0.985, H.y + 0.9 + stand), to: mid(0.7, middle), still: true },
       // Down to the water, where they fall.
       { p: 0.865, at: pol(9, lerp(20, 25, portrait), 1.9), to: v(H.x, lerp(2.6, 3.6, portrait), H.z) },
       { p: 0.920, at: pol(23, lerp(16, 20, portrait), 1.2), to: v(H.x, lerp(3.2, 4.6, portrait), H.z) },
@@ -287,6 +295,17 @@ export class Lava implements Chapter {
       { p: 1.90, at: v(E.x, 0.42, E.z), to: v(E.x, 0.42, E.z - 26), still: true },
       { p: LAST + 1, at: v(E.x, 0.42, E.z), to: v(E.x, 0.42, E.z - 26), still: true },
     ];
+    // The ways of the nine stones: past the ball, one another, and the lens.
+    const eye = (q: number) => {
+      this.fly(q);
+      return this.camera.position.clone().sub(this.a.set(H.x, H.y + 0.9, H.z));
+    };
+    const let_ = (t: number) => {
+      let q = LET[0][0];
+      while (q < 1 && along(LET, q) < t) q += 0.005;
+      return q;
+    };
+    this.stones.moons.plan(tall, FLOWER, (o) => petals(lerp(OUT[0], OUT[1], o)), H.y + 0.9, (t) => this.lift(let_(t)) - 0.9, (o) => eye(lerp(OUT[0], OUT[1], o)), (t) => eye(let_(t)), half * this.camera.aspect);
     // Where the lens can be so many seconds after the burst.
     const stops = Array.from({ length: 55 }, (_, i) => 1.36 + i * 0.01).map((q) => {
       this.fly(q);
@@ -318,7 +337,7 @@ export class Lava implements Chapter {
     const { spin, was } = this;
     const may = ss(0.13, 0.17, q) * (1 - ss(1.33, 1.355, q));
     // Between the plates, and where lava runs into the sea, only a little.
-    const loose = lerp(1, 0.16, Math.max(ss(0.42, 0.46, q) * (1 - ss(0.58, 0.62, q)), ss(0.90, 0.93, q) * (1 - ss(1.10, 1.14, q))));
+    const loose = lerp(1, 0.16, Math.max(ss(0.42, 0.46, q) * (1 - ss(0.70, 0.745, q)), ss(0.90, 0.93, q) * (1 - ss(1.10, 1.14, q))));
     this.loose = may * loose;
     const drag = pointer.down && was.down && pointer.active > 0 && may > 0.5 && !first;
     const [dx, dy] = drag ? [pointer.x - was.x, pointer.y - was.y] : [0, 0];
@@ -364,7 +383,6 @@ export class Lava implements Chapter {
     if (Math.abs(this.q - p) < 1e-5) this.q = p;
     const q = this.q;
     u.tG.value ??= this.ctx.textures.rock_g;
-    const tall = portrait > 0.5 ? 1 : 0;
     const t = ocean.advance(dt);
     ocean.light(portrait);
     this.hand = damp(this.hand, pointer.touch ? (pointer.down ? 1 : 0) : pointer.active, 2.4, dt);
@@ -414,8 +432,8 @@ export class Lava implements Chapter {
     own.uWarm.value.set(this.heats[0], this.heats[1], this.heats[2], Math.max(this.heats[4], ss(1.335, 1.375, q)));
     const shiver = ss(1.315, 1.36, q);
     stones.update({
-      C, turn: liquid.turn, time: t, tall, petals: ss(0.395, 0.475, q) * (1 - ss(0.585, 0.665, q)), flower: FLOWER, apart: 0.40 * ss(0.585, 0.66, q) * (1 - ss(0.815, 0.90, q)) + shiver * (0.10 + 0.03 * Math.sin(t * 31)),
-      eye: this.eye, out: clamp((q - 0.60) / 0.135), moonC: liquid.home.y + 0.9, let: this.let, burst: this.burst, hand: this.palm, near: this.near * ss(0.15, 0.2, q) * (1 - ss(1.33, 1.36, q)), push: this.power * (1 - ss(1.33, 1.36, q)), heat, beat: liquid.thump * heat,
+      C, turn: liquid.turn, time: t, petals: petals(q), flower: FLOWER, apart: 0.40 * ss(0.585, 0.66, q) * (1 - ss(0.815, 0.90, q)) + shiver * (0.10 + 0.03 * Math.sin(t * 31)),
+      eye: this.eye, out: clamp((q - OUT[0]) / (OUT[1] - OUT[0])), moonC: liquid.home.y + 0.9, let: this.let, burst: this.burst, hand: this.palm, near: this.near * ss(0.15, 0.2, q) * (1 - ss(1.33, 1.36, q)), push: this.power * (1 - ss(1.33, 1.36, q)), heat, beat: liquid.thump * heat,
     });
     // The page on the melt.
     const [X, Y, Z] = frame(FLOWER);

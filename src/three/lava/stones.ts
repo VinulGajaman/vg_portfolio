@@ -6,7 +6,8 @@
 import { DataTexture, FloatType, Mesh, NearestFilter, Quaternion, RGBAFormat, ShaderMaterial, SphereGeometry, Vector3, Vector4, type BufferGeometry, type IUniform } from "three";
 import { NOISE, SEA, SKY } from "../ocean";
 import { clamp, f, G, lerp, rng, ss } from "../util";
-import { BACK, MOLTEN, PAGE, SKIN, type Piece } from "./crust";
+import { BACK, MOLTEN, PAGE, SKIN, type Piece, STONE } from "./crust";
+import { COUNT, Moons } from "./moons";
 import { HEAT, POSE } from "./glsl";
 import type { Hit } from "./waves";
 
@@ -26,20 +27,11 @@ vec3 daylight(vec3 p,vec3 n){ float k=max(dot(n,uKeyD),0.); return vec3(2.0,1.28
 
 export type Shared = Record<string, IUniform>;
 
-/** The nine moons, wide and tall: places round the ball, each number that of its name in the print. */
-const MOONS = [
-  [[-6.3, 3.9, 1.0], [-2.7, 5.6, -0.4], [2.4, 5.7, 0.8], [6.3, 4.2, -0.3], [-9.3, 0.6, 1.4], [-6.0, -2.3, 2.4], [0.2, -2.5, 6.0], [6.2, -2.0, 2.2], [9.4, 1.0, 0.6]],
-  [[-1.75, 9.5, 0.0], [1.95, 8.3, 0.6], [-2.2, 6.3, 0.9], [2.1, 5.2, 1.2], [-0.2, 2.9, 5.0], [-2.1, 0.5, 4.8], [2.1, -0.1, 4.6], [-1.9, -2.6, 4.2], [2.0, -3.0, 4.0]],
-];
-/** In this order, and so many seconds apart, they are let go. */
-const LET = [6, 1, 8, 4, 2, 7, 0, 3, 5];
-const APART = 0.34;
-
 export type Act = {
-  C: Vector3; turn: Quaternion; time: number; tall: number;
+  C: Vector3; turn: Quaternion; time: number;
   /** 0 … 1: the crust opens round `flower`; metres by which all plates stand off. */
   petals: number; flower: Vector3; apart: number;
-  /** How far the moons are out; how high the ball was then; seconds since they were let go. */
+  /** How far the named stones are out; how high they hang; seconds since the first was let go. */
   out: number; moonC: number; let: number;
   /** From here their names are read, as seen from the ball. */
   eye: Vector3;
@@ -63,6 +55,7 @@ export class Stones {
   /** Middle of the melt when it falls, and since when it is under. */
   readonly heart = new Vector3();
   readonly plates: number;
+  readonly moons = new Moons();
   private data: Float32Array;
   private tex: DataTexture;
   private q = new Quaternion();
@@ -120,7 +113,7 @@ export class Stones {
           // Fire from below lights the sides of every piece, its edges, and the hand warms what it touches.
           float flick=.86+.28*n3(vec3(vL.xy*1.3,t*.9))+.22*uBeat; float side=(inside*.27+.36*(1.-skin))*(1.-.25*deep)+inside*.32*melt(vL*1.15,t); float edge=skin*exp(-vS.z*mix(26.,13.,n3(vL*2.2)))*(.40+.35*n3(vL*3.1+t*.05));
           vec2 hd=vec2(length(vL-uHand.xyz),0.); float palm=uHand.w*exp(-hd.x*hd.x*.55); float hair=1.-abs(2.*n3(vL*1.35+5.)-1.); hair=pow(hair,22.)*smoothstep(.45,.62,n3(vL*.7+11.))*.8+pow(1.-abs(2.*n3(vL*3.1+1.)-1.),26.)*.5*smoothstep(.5,.7,n3(vL*.8+2.));
-          float k=max(max(side,edge),skin*hair*(.42+.34*uBeat+.5*palm)*calm)*flick+palm*.22*(1.-hh)*skin; k*=smoothstep(0.,.35,heat)*mix(.75,1.,heat);
+          hair*=1.-step(2.5,vU.z)*smoothstep(-.25,.45,(vL.z-vH.w)/${f(STONE)}); float k=max(max(side,edge),skin*hair*(.42+.34*uBeat+.5*palm)*calm)*flick+palm*.22*(1.-hh)*skin; k*=smoothstep(0.,.35,heat)*mix(.75,1.,heat);
           if(uHard<1.) k=max(k,smoothstep(.13,.0,set)*.86*smoothstep(0.,.08,uHard));
           c=mix(c,c*.35,smoothstep(.3,.8,k))+ember(k);
           if(page>0.){ float hot=mix(heat,1.,.6*step(2.5,vU.z)*step(.01,heat))*(.90+.18*uBeat+.30*warm), fl=.80+.40*n3(vec3(uvp*W*1.4,t*.8)); vec3 inl=wall>.5?al*.6*daylight(vP,n)*.3+ember((.30+.62*lamp)*hot*fl):ember((.80+.16*melt(vL*1.2,t))*hot); vec3 cream=vec3(1.,.50,.255)*1.75*hot; inl=mix(inl,mix(inl,cream,.62),smoothstep(.2,1.,lamp)*(vU.z>2.5&&uvp.x<.3333&&uvp.y>.6667||vU.z<2.5&&uvp.y>.773?.0:1.)); c=mix(c+ember(.62*hot)*lamp*lamp*.26*on*field*(1.-open),inl,open*step(.001,field)); }
@@ -181,13 +174,7 @@ export class Stones {
     return worst;
   }
 
-  /** Middle of a moon (relative to the ball) when it hangs. */
-  moon(i: number, tall: number, time: number, out: Vector3) {
-    const [x, y, z] = MOONS[tall][i];
-    return out.set(x + 0.16 * Math.sin(time * 0.31 + i * 2.1), y + 0.18 * Math.sin(time * 0.43 + i * 1.3), z + 0.3 * Math.sin(time * 0.27 + i));
-  }
-
-  /** Seconds after being let go at which a moon that hangs h over the water touches it. */
+  /** Seconds in which something that hangs h over the water falls down to it. */
   private touch(h: number) {
     return Math.sqrt((2 * Math.max(h, 0.05)) / G);
   }
@@ -243,13 +230,6 @@ export class Stones {
         const d = w.copy(p.dir).multiplyScalar(SKIN).distanceToSquared(o.hand);
         rad += 0.22 * o.near * Math.exp(-d * 0.45);
       }
-      // A moon on its way out pushes the plates aside.
-      if (o.out > 0 && o.out < 1)
-        for (let m = 0; m < 9; m++) {
-          this.orbit(m, o, w);
-          const l = w.length();
-          if (l < 6.5) rad += 1.1 * Math.exp(-w.divideScalar(Math.max(l, 0.1)).distanceToSquared(p.dir) * 5) * Math.exp(-((l - 3.6) ** 2) * 0.35);
-        }
       x.copy(v).multiplyScalar((SKIN + BACK) / 2 + rad).applyQuaternion(o.turn).add(o.C);
       q.copy(o.turn).multiply(r);
       let heat = 1;
@@ -275,32 +255,27 @@ export class Stones {
       }
       set(i, heat, scale, p.pivot);
     }
-    for (let m = 0; m < 9; m++) {
+    for (let m = 0; m < COUNT; m++) {
       const i = this.plates + m;
-      this.orbit(m, o, w);
-      const free = o.let - LET.indexOf(m) * APART;
-      const out = o.out;
-      x.copy(w);
+      const k = this.moons.place(m, o.out, o.time, o.turn, x);
+      const [dx, dy, dz] = [o.eye.x - x.x, x.y - o.eye.y, o.eye.z - x.z];
       x.x += o.C.x;
-      x.y += o.moonC;
+      x.y += lerp(o.C.y, o.moonC, ss(0.4, 1, o.out));
       x.z += o.C.z;
-      let scale = out > 0.001 ? lerp(0.72, 1, ss(0.1, 0.6, out)) : 0;
+      let scale = this.moons.size(k);
       // Each turns its name to the visitor, never quite still.
-      const spin = (1 - ss(0.35, 0.97, out)) * (3 + (m % 3)) * (m % 2 ? 1 : -1);
-      q.setFromAxisAngle(this.v.set(0.3 * Math.sin(m) * (1 - ss(0.5, 1, out)), 1, 0).normalize(), spin + Math.atan2(o.eye.x - w.x, o.eye.z - w.z) + 0.07 * Math.sin(o.time * 0.5 + m * 1.7));
-      r.setFromAxisAngle(this.v.set(1, 0, 0), 0.07 * Math.sin(o.time * 0.4 + m));
+      const spin = (1 - ss(0.25, 0.98, k)) * (2.6 + (m % 3) * 0.8) * (m % 2 ? 1 : -1);
+      q.setFromAxisAngle(this.v.set(0.3 * Math.sin(m) * (1 - ss(0.5, 1, k)), 1, 0).normalize(), spin + Math.atan2(dx, dz) + 0.06 * Math.sin(o.time * 0.5 + m * 1.7));
+      r.setFromAxisAngle(this.v.set(1, 0, 0), Math.atan2(dy, dz) * 0.8 * ss(0.5, 1, k) + 0.05 * Math.sin(o.time * 0.4 + m));
       q.premultiply(r);
-      if (free > 0 && out > 0.001) {
-        const when = this.touch(x.y);
-        const sp = G * when;
-        const age = free - when;
-        land(x.x, x.z, age, 1.12, sp);
-        x.y = age < 0 ? x.y - (G / 2) * free * free : -(sp / 3) * (1 - Math.exp(-3 * age)) - 0.7 * age;
-        r.setFromAxisAngle(this.v.set(Math.cos(m * 2.2), 0.2, Math.sin(m * 1.4)).normalize(), 1.3 * Math.min(free, when + 0.5) ** 2 * 0.6);
+      const down = scale > 0 ? this.moons.fall(m, o.let, x) : null;
+      if (down) {
+        land(x.x, x.z, down.age, 1.12, down.speed);
+        r.setFromAxisAngle(this.v.set(Math.cos(m * 2.2), 0.2, Math.sin(m * 1.4)).normalize(), 0.78 * down.t ** 2);
         q.premultiply(r);
         if (x.y < -3) scale = 0;
       }
-      set(i, out > 0.001 ? 1 - 0.38 * ss(0.5, 1, out) : 0, scale, this.v.set(m * 5.3, m * 2.1, m * 3.7));
+      set(i, scale > 0 ? 1 - 0.38 * ss(0.5, 1, k) : 0, scale, this.v.set(m * 5.3, m * 2.1, m * 3.7));
     }
     this.tex.needsUpdate = true;
     const { uBody, uHeat, uBeat, uHand, uTurnQ, uWob } = this.own;
@@ -316,19 +291,6 @@ export class Stones {
   }
   /** Seconds since the melt touched the sea. */
   wet = -1;
-
-  /** A moon on its way from the melt to its place: out through the crust, and on in an arc round the ball. */
-  private orbit(m: number, o: Act, out: Vector3) {
-    this.moon(m, o.tall, o.time, out);
-    const late = 0.07 * ((m * 5) % 9) * 0.55;
-    const k = clamp((o.out - late) / (1 - 0.35));
-    const e = k * k * (3 - 2 * k);
-    const R = out.length();
-    const a = Math.atan2(out.x, out.z) - 1.9 * (1 - e) * (m % 2 ? 1 : -0.8);
-    const flat = Math.hypot(out.x, out.z);
-    const s = lerp(1.3 / R, 1, e);
-    return out.set(Math.sin(a) * flat * s, out.y * s, Math.cos(a) * flat * s);
-  }
 
   dispose() {
     this.tex.dispose();

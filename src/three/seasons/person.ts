@@ -2,9 +2,10 @@
  * Whoever the page belongs to, from the photograph it begins with. First only a dark shape near the lens, far out of focus, that comes in from the side; the lens
  * goes back until the picture is the one of the photograph, the rim of light lies on the hair, then on the face, and then it is the photograph.
  */
-import { CustomBlending, LinearFilter, LinearMipmapLinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Scene, ShaderMaterial, TextureLoader, Vector4, type Texture } from "three";
+import { CustomBlending, LinearFilter, LinearMipmapLinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Scene, ShaderMaterial, Texture, TextureLoader, Vector4 } from "three";
 import { circle } from "@/lib/circle";
 import type { Ctx } from "../types";
+import { again } from "../net";
 import { ss } from "../util";
 
 type Shot = { photo: Texture; shape: Texture; ratio: number };
@@ -17,6 +18,8 @@ const FOLLOW = 10;
 
 export class Person {
   readonly scene = new Scene();
+  /** When all its photographs are there, on the graphics card. */
+  readonly ready: Promise<unknown>;
   private shots: { wide: Shot; tall: Shot };
   private mat: ShaderMaterial;
   private wide = true;
@@ -24,16 +27,26 @@ export class Person {
 
   constructor(private ctx: Ctx) {
     const load = new TextureLoader();
+    const all: Promise<unknown>[] = [];
     const get = (url: string) => {
-      const t = load.load(url, () => ctx.renderer.initTexture(t));
+      const t = new Texture();
       t.minFilter = LinearMipmapLinearFilter;
       t.magFilter = LinearFilter;
+      all.push(
+        again(() => load.loadAsync(url)).then((got) => {
+          t.image = got.image;
+          t.needsUpdate = true;
+          ctx.renderer.initTexture(t);
+        }),
+      );
       return t;
     };
     this.shots = {
       wide: { photo: get("/media/hero-portrait.webp"), shape: get("/textures/journey/me_w.webp"), ratio: 1672 / 940 },
       tall: { photo: get("/media/hero-portrait-mobile.webp"), shape: get("/textures/journey/me_m.webp"), ratio: 940 / 1672 },
     };
+    // Without one of them the page still ends well: its place then stays dark.
+    this.ready = Promise.allSettled(all);
     const taps = ctx.tier === "low" ? 10 : 18;
     this.mat = new ShaderMaterial({
       transparent: true, depthTest: false, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,

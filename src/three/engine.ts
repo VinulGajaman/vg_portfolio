@@ -76,6 +76,11 @@ export class Engine {
     return s && i >= 0 ? { id: s.id, i } : null;
   }
 
+  /** What the hand can do there. */
+  grip() {
+    return this.lastSeen.size === 1 ? ([...this.lastSeen][0].chapter.grip?.() ?? null) : null;
+  }
+
   movePointer(x: number, y: number) {
     const [rx, ry] = [(x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2];
     // Browsers also report a mouse that lies still while the page moves under it.

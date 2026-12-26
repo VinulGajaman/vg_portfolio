@@ -148,6 +148,11 @@ export class BlackDrop implements Chapter {
   release() {
     this.held = false;
   }
+  /** How freely it turns under the hand just now. */
+  private loose = 0;
+  grip() {
+    return this.loose > 0.3 && (this.held || this.gap < 0.12) ? "turn" : null;
+  }
   enter() {
     this.held = false;
     this.fresh = true;
@@ -270,6 +275,7 @@ export class BlackDrop implements Chapter {
     const may = ss(0.06, 0.12, q) * (1 - ss(1.35, 1.38, q));
     // Among the veins, and in the chamber, one turns it only a little: nothing may sweep through the lens.
     const loose = Math.max(1 - ss(0.37, 0.41, q), 0.55 * ss(0.69, 0.735, q) * (1 - ss(0.80, 0.84, q)), ss(1.16, 1.22, q), 0.07 * (1 - ss(0.88, 0.91, q)));
+    this.loose = may * loose;
     const drag = pointer.down && was.down && pointer.active > 0 && may > 0.5 && !first;
     const [dx, dy] = drag ? [pointer.x - was.x, pointer.y - was.y] : [0, 0];
     was.x = pointer.x;

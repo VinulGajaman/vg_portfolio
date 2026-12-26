@@ -198,12 +198,10 @@ html.js:not(.no-preloader) .preloader {
   display: block;
 }
 
-/* Native cursor hidden inside "view" and "play" targets while the custom cursor runs. */
-html.has-cursor [data-cursor="view"],
-html.has-cursor [data-cursor="view"] *,
-html.has-cursor [data-cursor="play"],
-html.has-cursor [data-cursor="play"] * {
-  cursor: none;
+/* The drop takes the place of the arrow and of all the browser's other signs. */
+html.has-cursor,
+html.has-cursor * {
+  cursor: none !important;
 }
 
 /* ==========================================================================
@@ -1874,6 +1872,12 @@ html.circle:not(.journey-off) footer:not(.credits) {
 /* A picture in the water is a link. */
 html[data-cursor="link"] {
   cursor: pointer;
+}
+html[data-cursor="turn"] {
+  cursor: grab;
+}
+html[data-cursor="slide"] {
+  cursor: ew-resize;
 }
 @media (min-width: 810px) and (min-aspect-ratio: 1/1) {
   .cinema #work .reel {

@@ -232,9 +232,10 @@ export class Seasons implements Chapter, Pilot {
     this.lamps.visible = t > 1.2;
     this.twig.visible = t > 2.2 && t < 8.95;
     this.meadow[1].visible = t > 1.4;
-    this.wood.green.visible = t > 4.6 && t < 12.6;
     const { end } = this;
     const w = end ? end.at(s - CINEMA - SEASONS) : 0;
+    // The crown still burns when the lens comes back to it.
+    this.wood.green.visible = t > 4.6 && (t < 12.6 || w > 0);
     if (end) {
       // The tree is behind the lens.
       if (end.past(w)) for (const o of [...this.meadow, ...this.wood.parts, this.lamps]) o.visible = false;

@@ -77,7 +77,7 @@ export class Silk implements Chapter {
   /** Without a mouse nothing rests on the cloth. */
   private finger = window.matchMedia("(hover: none)").matches;
   private touch = 0;
-  private grip = 0;
+  private hold = 0;
   private lean = 0;
   private a = new Vector3();
   private b = new Vector3();
@@ -288,7 +288,7 @@ export class Silk implements Chapter {
     let s = 0.4;
     for (let i = 0; i < 48; i++) {
       b.copy(cam.position).addScaledVector(a, s);
-      const gap = b.y - this.height(b.x, b.z) - this.grip * clamp(s * 0.22, 0.3, 0.85);
+      const gap = b.y - this.height(b.x, b.z) - this.hold * clamp(s * 0.22, 0.3, 0.85);
       if (gap < 0.03 || s > 11) break;
       s += Math.max(0.03, gap * 0.45);
     }
@@ -296,7 +296,7 @@ export class Silk implements Chapter {
     // Near by a fingertip, far away an arm: about the same on the screen.
     const palm = u.uPalm.value as Vector2;
     palm.set(clamp(s * 0.16, 0.24, 0.8), clamp(s * 0.22, 0.3, 0.85));
-    b.y -= this.grip * palm.y;
+    b.y -= this.hold * palm.y;
     if (first) this.hand.copy(b);
     this.was.copy(this.hand);
     // A closed hand keeps the fold it has taken; it does not run off to the horizon.
@@ -304,8 +304,8 @@ export class Silk implements Chapter {
     const v = u.uSweep.value as Vector3;
     v.copy(this.hand).sub(this.was).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 5);
     this.touch = first ? 0 : damp(this.touch, hit && !this.held ? own : 0, 7, dt);
-    this.grip = first ? 0 : damp(this.grip, hit && this.held ? 1 : 0, this.held ? 5 : 11, dt);
-    (u.uTouch.value as Vector2).set(this.touch, this.grip);
+    this.hold = first ? 0 : damp(this.hold, hit && this.held ? 1 : 0, this.held ? 5 : 11, dt);
+    (u.uTouch.value as Vector2).set(this.touch, this.hold);
 
     // The light that runs beside the visitor, along one fold and out of sight, again and again.
     const run = (this.time * 0.13 + p * 2.4) % 1;

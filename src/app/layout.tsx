@@ -49,11 +49,12 @@ export const viewport: Viewport = {
 };
 
 /**
+ * The page finds its old place after a reload by itself (lib/stay.ts), not the browser: that would do it before the page has its length.
  * Skips the splash only for reduced motion or the portvio profile (§2.4). `js` is also part of the
  * React-owned className below: if React ever re-renders <html> (it clears every attribute it does
  * not own), the splash and the intro gate must keep working. No-JS visitors get the noscript styles.
  */
-const headScript = `(function(){var d=document.documentElement;d.classList.add('js');try{if(${
+const headScript = `(function(){var d=document.documentElement;d.classList.add('js');try{history.scrollRestoration='manual'}catch(e){}try{if(${
   MOTION_PROFILE === "portvio" ? "true" : "false"
 }||matchMedia('(prefers-reduced-motion: reduce)').matches)d.classList.add('no-preloader')}catch(e){d.classList.add('no-preloader')}})();`;
 

@@ -20,6 +20,7 @@ import { contactScene } from "./contact-scene";
 import { experienceScene } from "./experience-scene";
 import { expertiseScene } from "./expertise-scene";
 import { loadPictures } from "./cinema/pictures";
+import { again, get } from "./net";
 import type { Chapter, Tier } from "./types";
 import { workScene } from "./work-scene";
 import { YEARS } from "./script";
@@ -30,8 +31,7 @@ function steel(color: number, roughness: number, metalness = 1) {
 
 /** A picture unpacked beside the page's own work, already the way up that the graphics card wants it. */
 async function unpacked(url: string) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  const res = await get(url);
   const t = new Texture(await createImageBitmap(await res.blob(), { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" }));
   t.flipY = false;
   t.needsUpdate = true;
@@ -47,7 +47,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   // Safari turns such pictures the wrong way up in some versions: there the usual way.
   const aside = typeof createImageBitmap === "function" && !/^((?!chrome|android).)*safari/i.test(navigator.userAgent);
   const load = async (name: string, srgb: boolean, repeat: boolean) => {
-    const t = aside ? await unpacked(`/textures/journey/${name}.webp`) : await tex.loadAsync(`${name}.webp`);
+    const t = aside ? await unpacked(`/textures/journey/${name}.webp`) : await again(() => tex.loadAsync(`${name}.webp`));
     if (srgb) t.colorSpace = SRGBColorSpace;
     if (repeat) t.wrapS = t.wrapT = RepeatWrapping;
     t.anisotropy = tier === "high" ? 8 : 4;
@@ -61,14 +61,14 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   const expert = expertiseScene();
   const job = workScene();
   const last = experienceScene();
-  const tree = last === "tree" ? fetch(`/models/tree${s}.bin`) : null;
+  const tree = last === "tree" ? get(`/models/tree${s}.bin`) : null;
   tree?.catch(() => undefined);
-  const car = fetch(`/models/car${s}.bin`);
+  const car = get(`/models/car${s}.bin`);
   car.catch(() => undefined);
-  const fall = expert === "meteor" || expert === "flight" ? fetch(`/models/meteor${s}.bin`) : null;
+  const fall = expert === "meteor" || expert === "flight" ? get(`/models/meteor${s}.bin`) : null;
   fall?.catch(() => undefined);
   // The film studio in which the page ends.
-  const stage = tree && contactScene() === "studio" ? fetch(`/models/studio${s}.bin`) : null;
+  const stage = tree && contactScene() === "studio" ? get(`/models/studio${s}.bin`) : null;
   stage?.catch(() => undefined);
   const floors = stage ? Promise.all(["a", "b"].map((n) => load(`studio_${n}${s}`, false, false))) : null;
   floors?.catch(() => undefined);
@@ -97,7 +97,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   // The scenes before the Work, as small pictures.
   const past = job === "film" ? tex.loadAsync(`film_past${s}.webp`) : null;
   past?.catch(() => undefined);
-  const bodies = [about !== "moon" ? fetch(`/models/whale${s}.bin`) : null, fetch(`/models/giant${s}.bin`)] as const;
+  const bodies = [about !== "moon" ? get(`/models/whale${s}.bin`) : null, get(`/models/giant${s}.bin`)] as const;
   const files = Promise.all([
     load("rock_c", true, true),
     load("rock_n", false, true),
@@ -237,6 +237,9 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
       drive.u.tShot = { value: drive.shot.texture };
       const end = new studio[0].Studio(drive.u, ctx, drive.place, hall, (await floors!) as [Texture, Texture]);
       end.ctxCam = drive.camera;
+      // The very last picture of the page is a photograph: it has to be there too.
+      await end.person.ready;
+      await breathe();
       evening = new four[0].Evening(pier, s4, end, [0.09, 0.17, 0.24, 0.31, 0.37, 0.43, 0.48, 0.57, 0.66, 0.78, 0.95]);
     }
   }

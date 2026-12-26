@@ -399,6 +399,7 @@ ${stage ? "stage(c,tr,d,T,j);" : ""}
     warm.forEach((w, i) => (warm[i] = damp(w, i === lit ? 1 : 0, 6, dt)));
 
     const on = this.closing(s);
+    this.row = on > 0.6;
     // The mouse on the row: only if it was moved there, not because it happens to rest there.
     if (on < 0.05) this.leans = this.swiped = false;
     else if (pointer.moved && on > 0.6) this.leans = true;
@@ -425,6 +426,12 @@ ${stage ? "stage(c,tr,d,T,j);" : ""}
       }
       this.look = first ? self : damp(this.look, this.swiped ? this.goal : self, 7, dt);
     }
+  }
+
+  /** The last row stands before the lens: it can be drawn along. */
+  private row = false;
+  grip() {
+    return this.row ? "slide" : null;
   }
 
   /** Which picture stands there, x and y in NDC. */

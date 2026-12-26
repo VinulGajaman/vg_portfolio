@@ -92,7 +92,6 @@ export const SPRING = {
   springUI: { type: "spring", duration: 0.6, bounce: 0 },
   springFade: { type: "spring", duration: 0.4, bounce: 0 },
   springSnappy: { type: "spring", duration: 0.4, bounce: 0.2 },
-  springCursor: { type: "spring", stiffness: 400, damping: 60, mass: 1 },
   springToggle: { type: "spring", stiffness: 500, damping: 60, mass: 1 },
   springCard: { type: "spring", stiffness: 300, damping: 100, mass: 1 },
 } as const;

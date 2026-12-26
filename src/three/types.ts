@@ -17,6 +17,9 @@ export type Ctx = {
   emit: (event: JourneyEvent, strength: number) => void;
 };
 
+/** What the hand can do with what lies under it: turn it, or draw it sideways. The pointer shows it. */
+export type Grip = "turn" | "slide";
+
 /** Hooks for the sound design that comes later (window event "vg:journey"). */
 export type JourneyEvent = "splash" | "impact" | "bolt" | "gate";
 
@@ -37,6 +40,8 @@ export interface Chapter {
   press?(): boolean;
   /** Which of its links lies there (NDC), or -1. */
   link?(x: number, y: number): number;
+  /** What the hand can do where the pointer is now. */
+  grip?(): Grip | null;
   release?(): void;
   /** Where the neighbour takes over from the very same picture: has it told its story to the end (1), or back to its beginning (-1)? Until then it stays, and its p goes on beyond 1 or below 0. */
   finished?(way: 1 | -1): boolean;

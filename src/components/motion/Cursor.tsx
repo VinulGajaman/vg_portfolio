@@ -1,47 +1,28 @@
 "use client";
 
 /**
- * <Cursor>: portvio's difference dot + context states (DESIGN.md §2.5, U13).
- * Base (portvio exact): 14px #FFF circle, radius 100, mix-blend-mode difference, fixed, z 60,
- * pointer-events none; follows with springCursor (k400 c60 m1); offset +16/+16 with
- * bottom-centre alignment; native cursor stays visible; starts at opacity 0 and fades in on the
- * first move / out on leaving the document (springFade). First move jumps, no fly-in.
- * States from [data-cursor] on the nearest ancestor (label override: [data-cursor-label]):
- *   view 88px "View" (centred, normal blend, native cursor hidden) · open 64px "Open"
- *   copy 64px "Copy" → "Copied" for 1.2s after a click · play 88px "Play"
- *   link (any a/button without a state) 7px · hide (inputs) opacity 0
- * The element is always 88px and only `scale` animates (14/88 = .159 at rest), on springUI.
- * The label fades in over 0.15s `out` once the scale passes ~70%. Position lives in motion
- * values, so pointer moves never re-render React. Hidden during the preloader and page
- * transitions. Fine pointers only; off under reduced motion. `portvio` profile: dot only.
+ * <Cursor>: a drop of the black liquid of the Tech Stack instead of the arrow (three/cursor.ts draws it).
+ * States from [data-cursor] on the nearest ancestor (its word: [data-cursor-label]):
+ *   view / play: large disc with a word · open / copy: disc with a word ("Copy" → "Copied" for 1.2s after a click)
+ *   link (any a / button, and links that lie in the 3D world): the drop opens into a ring
+ *   turn / slide (what can be turned or drawn sideways in the 3D world): small drops circle round it, or pull left and right
+ *   write (text fields): a thin line of light · hide: not there
+ * Its middle is exactly where the pointer is; only the tail is late. The arrow of the browser goes only once the drop
+ * is there, and comes back if the machine draws too slowly for a pointer, if the graphics driver takes the drop away.
+ * It is made after everything else has been loaded. Fine pointers only; off under reduced motion.
  */
-import { useEffect, useRef, useState } from "react";
-import { m, useMotionValue, useSpring } from "motion/react";
+import { useEffect, useRef } from "react";
 import { usePointerFine, useReducedMotion } from "@/lib/hooks";
-import { BEZIER, isPlus, SPRING } from "@/lib/motion-tokens";
-import { useUI } from "@/lib/store";
+import { gsap } from "@/lib/gsap";
+import { getUI } from "@/lib/store";
+import type { Drop, Shape } from "@/three/cursor";
 
-type CursorState = "default" | "view" | "open" | "copy" | "play" | "link" | "hide";
-
-const SIZE = 88;
-const SCALE: Record<CursorState, number> = {
-  default: 14 / SIZE,
-  link: 7 / SIZE,
-  view: 1,
-  play: 1,
-  open: 64 / SIZE,
-  copy: 64 / SIZE,
-  hide: 14 / SIZE,
-};
-const LABEL: Partial<Record<CursorState, string>> = {
-  view: "View",
-  open: "Open",
-  copy: "Copy",
-  play: "Play",
-};
-const CENTRED: CursorState[] = ["view", "play", "open", "copy"];
-/** Rest offset: +16 / +16 with translate(-50%, 0) puts the dot centre at (+16, +23). */
-const REST_OFFSET = { x: 16, y: 16 + 7 };
+type State = "default" | "view" | "open" | "copy" | "play" | "link" | "turn" | "slide" | "write" | "hide";
+const WORD: Partial<Record<State, string>> = { view: "View", open: "Open", copy: "Copy", play: "Play" };
+const SHAPE: Record<State, Shape> = { default: "drop", hide: "drop", link: "ring", turn: "turn", slide: "slide", write: "line", open: "disc", copy: "disc", view: "word", play: "word" };
+/** Slower than this (seconds a frame) a drawn pointer is no longer a good one; quicker than that it is again. */
+const SLOW = 1 / 26;
+const QUICK = 1 / 36;
 
 export function Cursor() {
   const fine = usePointerFine();
@@ -51,141 +32,156 @@ export function Cursor() {
 }
 
 function CursorInner() {
-  const x = useMotionValue(-200);
-  const y = useMotionValue(-200);
-  const sx = useSpring(x, SPRING.springCursor);
-  const sy = useSpring(y, SPRING.springCursor);
-  const [state, setState] = useState<CursorState>("default");
-  const [label, setLabel] = useState("");
-  const [visible, setVisible] = useState(false);
-  const busy = useUI((s) => s.preloader || s.transitioning);
-  const pointer = useRef({ x: -200, y: -200, seen: false });
-  const stateRef = useRef<CursorState>("default");
-  const copiedUntil = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  const word = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    document.documentElement.classList.add("has-cursor");
-    return () => document.documentElement.classList.remove("has-cursor");
-  }, []);
+    const el = box.current!;
+    const label = word.current!;
+    const html = document.documentElement;
+    let canvas: HTMLCanvasElement | null = null;
+    let drop: Drop | null = null;
+    let dead = false;
+    let asked = false;
+    let state: State = "default";
+    let text = "";
+    let copied = 0;
+    let seen = false;
+    let inside = false;
+    let shown = false;
+    let slow = false;
+    let mean = 1 / 60;
+    let side = 0;
+    let [x, y] = [0, 0];
 
-  useEffect(() => {
-    const offsetFor = (s: CursorState) => (isPlus && CENTRED.includes(s) ? { x: 0, y: 0 } : REST_OFFSET);
-
-    const place = (jump = false) => {
-      const o = offsetFor(stateRef.current);
-      const tx = pointer.current.x + o.x;
-      const ty = pointer.current.y + o.y;
-      if (jump) {
-        x.jump(tx);
-        y.jump(ty);
-        sx.jump(tx);
-        sy.jump(ty);
-      } else {
-        x.set(tx);
-        y.set(ty);
+    const resolve = (target: EventTarget | null) => {
+      const on = target instanceof Element ? target : null;
+      const host = on?.closest<HTMLElement>("[data-cursor]");
+      state = "default";
+      let next = "";
+      if (on?.closest("input:not([type=checkbox], [type=radio], [type=submit], [type=button]), textarea")) state = "write";
+      else if (host) {
+        state = (host.dataset.cursor as State) ?? "default";
+        next = host.dataset.cursorLabel ?? WORD[state] ?? "";
+        if (state === "copy" && performance.now() < copied) next = "Copied";
+      } else if (on?.closest("a, button, [role='button'], label, summary, select, input")) state = "link";
+      if (drop) drop.shape = SHAPE[state];
+      if (next !== text) {
+        text = next;
+        // The last word stays while it fades.
+        if (next) label.textContent = next;
+        label.style.opacity = next ? "1" : "0";
       }
     };
 
-    const resolve = (target: EventTarget | null) => {
-      const el = target instanceof Element ? target : null;
-      let next: CursorState = "default";
-      let text = "";
-      if (el) {
-        const host = el.closest<HTMLElement>("[data-cursor]");
-        if (host && isPlus) {
-          next = (host.dataset.cursor as CursorState) ?? "default";
-          text = host.dataset.cursorLabel ?? LABEL[next] ?? "";
-          if (next === "copy" && performance.now() < copiedUntil.current) text = "Copied";
-        } else if (el.closest("input, textarea, select")) {
-          next = "hide";
-        } else if (el.closest("a, button, [role='button'], label, summary")) {
-          next = isPlus ? "link" : "default";
-        }
+    const lost = (e: Event) => {
+      e.preventDefault();
+      drop = null;
+      shown = false;
+      el.style.opacity = "0";
+      html.classList.remove("has-cursor");
+    };
+    const make = async () => {
+      asked = true;
+      const { Drop, SIDE } = await import("@/three/cursor");
+      if (dead) return;
+      side = SIDE;
+      canvas = document.createElement("canvas");
+      canvas.style.cssText = `position:absolute;left:0;top:0;width:${SIDE}px;height:${SIDE}px`;
+      canvas.addEventListener("webglcontextlost", lost);
+      const d = new Drop(canvas);
+      await d.ready();
+      if (dead) return d.dispose();
+      el.prepend(canvas);
+      el.style.width = el.style.height = `${SIDE}px`;
+      d.put(x, y);
+      d.shape = SHAPE[state];
+      drop = d;
+    };
+
+    const tick = (_: number, ms: number) => {
+      const ui = getUI();
+      // It waits until the site is loaded: nothing may take time from that.
+      if (!asked && seen && (ui.waiting || !ui.preloader)) make().catch(() => undefined);
+      if (!drop) return;
+      const dt = Math.min(0.05, ms / 1000);
+      // One long frame says nothing.
+      mean += (dt - mean) * 0.03;
+      if (slow ? mean < QUICK : mean > SLOW) slow = !slow;
+      const show = seen && inside && !slow && state !== "hide" && !ui.transitioning && (!ui.preloader || ui.waiting || ui.leaving);
+      if (show !== shown) {
+        shown = show;
+        el.style.opacity = show ? "1" : "0";
+        if (show) drop.put(x, y);
+        html.classList.toggle("has-cursor", show);
       }
-      if (next !== stateRef.current) {
-        stateRef.current = next;
-        setState(next);
-        place();
-      }
-      setLabel(text);
+      if (!show) return;
+      el.style.transform = `translate3d(${x - side / 2}px,${y - side / 2}px,0)`;
+      drop.draw(x, y, dt);
     };
 
     const move = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
-      pointer.current.x = e.clientX;
-      pointer.current.y = e.clientY;
-      if (!pointer.current.seen) {
-        pointer.current.seen = true;
+      [x, y] = [e.clientX, e.clientY];
+      inside = true;
+      if (!seen) {
+        seen = true;
         resolve(e.target);
-        place(true);
-        setVisible(true);
-        return;
       }
-      place();
     };
     const over = (e: PointerEvent) => {
       if (e.pointerType === "mouse") resolve(e.target);
     };
-    const leave = () => setVisible(false);
-    const enter = () => {
-      if (pointer.current.seen) setVisible(true);
+    const leave = () => (inside = false);
+    const press = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || !drop) return;
+      drop.down = true;
+      drop.press();
     };
+    const release = () => {
+      if (drop) drop.down = false;
+    };
+    let later = 0;
     const click = (e: MouseEvent) => {
-      const host = (e.target as Element | null)?.closest?.<HTMLElement>("[data-cursor='copy']");
-      if (host) {
-        copiedUntil.current = performance.now() + 1200;
-        setLabel("Copied");
-        window.setTimeout(() => resolve(document.elementFromPoint(pointer.current.x, pointer.current.y)), 1210);
-      } else {
-        // Labels can change on click (e.g. an accordion row opens).
-        requestAnimationFrame(() => resolve(e.target));
-      }
+      if ((e.target as Element | null)?.closest?.("[data-cursor='copy']")) {
+        copied = performance.now() + 1200;
+        resolve(e.target);
+        later = window.setTimeout(() => resolve(document.elementFromPoint(x, y)), 1210);
+      } // What lies under it can be another thing after a click.
+      else requestAnimationFrame(() => seen && resolve(document.elementFromPoint(x, y)));
     };
 
+    gsap.ticker.add(tick);
     window.addEventListener("pointermove", move, { passive: true });
     document.addEventListener("pointerover", over, { passive: true });
-    document.documentElement.addEventListener("pointerleave", leave);
-    document.documentElement.addEventListener("pointerenter", enter);
+    window.addEventListener("pointerdown", press, { passive: true });
+    window.addEventListener("pointerup", release, { passive: true });
+    window.addEventListener("pointercancel", release, { passive: true });
+    window.addEventListener("blur", release);
+    html.addEventListener("pointerleave", leave);
     document.addEventListener("click", click);
     return () => {
+      dead = true;
+      clearTimeout(later);
+      gsap.ticker.remove(tick);
       window.removeEventListener("pointermove", move);
       document.removeEventListener("pointerover", over);
-      document.documentElement.removeEventListener("pointerleave", leave);
-      document.documentElement.removeEventListener("pointerenter", enter);
+      window.removeEventListener("pointerdown", press);
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      window.removeEventListener("blur", release);
+      html.removeEventListener("pointerleave", leave);
       document.removeEventListener("click", click);
+      html.classList.remove("has-cursor");
+      canvas?.removeEventListener("webglcontextlost", lost);
+      drop?.dispose();
+      canvas?.remove();
     };
-  }, [x, y, sx, sy]);
-
-  const show = visible && !busy && state !== "hide";
-  const hasLabel = Boolean(label) && CENTRED.includes(state);
-  const blend = CENTRED.includes(state) ? "normal" : "difference";
+  }, []);
 
   return (
-    <m.div
-      aria-hidden
-      className="pointer-events-none fixed left-0 top-0 z-[60]"
-      style={{ x: sx, y: sy, mixBlendMode: blend }}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: show ? 1 : 0 }}
-      transition={SPRING.springFade}
-    >
-      <m.div
-        className="absolute flex items-center justify-center rounded-full bg-white will-change-transform"
-        style={{ width: SIZE, height: SIZE, left: -SIZE / 2, top: -SIZE / 2 }}
-        initial={{ scale: SCALE.default }}
-        animate={{ scale: SCALE[state] }}
-        transition={SPRING.springUI}
-      >
-        <m.span
-          className="type-micro select-none whitespace-nowrap text-canvas"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: hasLabel ? 1 : 0 }}
-          transition={{ duration: 0.15, ease: BEZIER.out, delay: hasLabel ? 0.17 : 0 }}
-          style={{ scale: state === "open" || state === "copy" ? SIZE / 64 : 1 }}
-        >
-          {label}
-        </m.span>
-      </m.div>
-    </m.div>
+    <div ref={box} aria-hidden className="pointer-events-none fixed left-0 top-0 z-[95] opacity-0 transition-opacity duration-150 will-change-transform">
+      <span ref={word} className="type-micro absolute inset-0 grid select-none place-items-center text-ink opacity-0 transition-opacity duration-150" />
+    </div>
   );
 }

@@ -57,15 +57,15 @@ const OVER = { on: 0.95, back: 0.5 };
 const EDGE = 0.035;
 const BEFORE = 0.08;
 
-/** Longer than this nobody is kept from the copy; the world then comes in behind it. */
-const PATIENCE_MS = 20000;
+/** If the world has not got any further for so long, it will not come: the page is then a plain, readable one. An empty section is never shown. */
+const STUCK_MS = 60000;
 
 type Beat = { el: HTMLElement; id: string; fill: number[] | null; from: number; to: number; top: number; height: number; shown: number; edge: number; put: { "--fill"?: string; "--gone"?: string } };
 
 export function JourneyCanvas() {
   const ref = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
-  /** Counts up when the graphics driver takes the context away (phones do, after switching apps). */
+  /** Counts up when the graphics driver takes the context away (phones do, after switching apps). From the second time on the world is built lighter. */
   const [life, setLife] = useState(0);
 
   useEffect(() => {
@@ -88,7 +88,7 @@ export function JourneyCanvas() {
     let sheet: { el: HTMLElement; put: string } | null = null;
     dress();
     const low = () => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 810 || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4 || weak();
-    const world = typeof WebGL2RenderingContext === "undefined" ? null : openWorld(() => (low() ? "low" : "high"), quiet);
+    const world = typeof WebGL2RenderingContext === "undefined" ? null : openWorld(() => (life > 1 || low() ? "low" : "high"), quiet);
     const canvas = world?.canvas;
     if (canvas) canvas.style.visibility = "hidden";
 
@@ -236,15 +236,20 @@ export function JourneyCanvas() {
       return o ? (document.querySelectorAll<HTMLElement>(`#${o.id} [data-world]`)[o.i] ?? null) : null;
     };
     const hover = () => {
-      const on = !!mouse && !own(mouse.on) && !!linkAt(mouse.x, mouse.y);
-      if (on === (html.dataset.cursor === "link")) return;
-      if (on) html.dataset.cursor = "link";
+      const world = !!mouse && visible && !own(mouse.on);
+      const grip = world ? engine?.grip() : null;
+      // Drawn along while it is held; else a link comes first.
+      const on = world && !(grip && engine?.pointer.down && Math.abs(engine.pointer.drag) > 0.04) && linkAt(mouse!.x, mouse!.y) ? "link" : (grip ?? undefined);
+      if (on === html.dataset.cursor) return;
+      if (on) html.dataset.cursor = on;
       else delete html.dataset.cursor;
       mouse?.on?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
     };
 
     const born = performance.now();
     let covered = 0;
+    let still = 0;
+    let far = 0;
     let drawn = 0;
     const tick = (_: number, ms: number) => {
       const over = goRound(getScrollY());
@@ -260,9 +265,16 @@ export function JourneyCanvas() {
         if (canvas) canvas.style.visibility = on ? "visible" : "hidden";
       }
       hover();
+      if (!engine && covered) {
+        still = journeyLoad.value > far ? 0 : still + Math.min(ms, 100);
+        far = journeyLoad.value;
+        if (still > STUCK_MS && !html.classList.contains("journey-off")) off();
+      }
       // Whoever is quicker than the 3D world sees how far it is, never an empty page.
-      if (engine ? ++drawn > 3 : html.classList.contains("journey-off") || y < window.innerHeight * 0.6 || (covered && performance.now() - covered > PATIENCE_MS)) {
+      if (engine ? ++drawn > 3 : html.classList.contains("journey-off") || y < window.innerHeight * 0.6) {
+        // Whoever comes down again before it is ready waits again.
         if (covered) loading.end("journey");
+        covered = 0;
       } else if (!engine && !covered && !isRestoring() && !getUI().preloader) {
         covered = performance.now();
         // Coming back to this very place: there is nothing to see before it, so it covers at once.
@@ -382,7 +394,7 @@ export function JourneyCanvas() {
     else if (!engine)
       world.ready.then(
         (e) => {
-          if (!dead) show(e);
+          if (!dead && !html.classList.contains("journey-off")) show(e);
         },
         (err) => {
           if (dead) return;

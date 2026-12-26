@@ -60,6 +60,9 @@ export class Tale implements Chapter {
   press() {
     return this.now.press();
   }
+  grip() {
+    return this.on === "drop" ? this.drop.grip() : null;
+  }
   release() {
     this.drop.release();
     this.giant.release();

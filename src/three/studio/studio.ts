@@ -25,12 +25,12 @@ const DARK = 10;
 const END = 11.8;
 /** The way: eye, what it looks at, roll, how wide, sharp at, how open. */
 const WAY: number[][] = [
-  // Slowly on towards the sun, and there it hangs for a moment.
-  [0.52, -17, -3.7, 13, -19.5, 0.6, -30, 0, 40, 44, 0.4],
-  // Back, back: the tree comes in from the right, the sky gets an edge.
-  [0.95, -11.4, -3.6, 28, -8, 1.6, -30, 0, 43, 40, 0.5],
-  [1.35, -4.6, -4.1, 40.6, -1.6, 3.2, -20, 0, 45, 42, 0.6],
-  [1.8, -0.7, -4.5, 53, 0, 3.6, -10, 0, 46, 52, 0.9],
+  // Slowly on towards the sun, and there it hangs for a moment. The lens is higher than the rock: the sun is never behind it.
+  [0.52, -17, 0.4, 13, -19.5, 2.2, -30, 0, 40, 44, 0.4],
+  // Back, back: the burning tree comes in from the right, the sun goes past under its crown, the sky gets an edge.
+  [0.95, -11.4, 2.2, 28, -8, 3, -30, 0, 43, 40, 0.5],
+  [1.35, -4.6, 1.2, 40.6, -1.6, 3.4, -20, 0, 45, 42, 0.6],
+  [1.8, -0.7, -2.9, 53, 0, 3.6, -10, 0, 46, 52, 0.9],
   [2.35, 0.4, -4.3, 60, 0.6, 3.4, -6, 0, 47, 58, 0.8],
   // Up over everything.
   [2.95, 9, 2.6, 69, 1, 0.4, 14, -3, 54, 52, 0.5],
@@ -211,7 +211,7 @@ export class Studio {
     u.uPanel.value = 1 - ss(9.1, 9.85, w);
     u.uFlash.value = 0.25 * wave;
     (u.uRoundAt.value as Vector3).lerpVectors(ROUND.up, ROUND.down, ss(8.6, 9.7, w));
-    (u.uMist.value as Vector4).set(0.9 * ss(0.3, 0.51, w), lerp(1.15, 0.85, ss(0.9, 2.4, w)), lerp(60, 44, ss(1, 3, w)), lerp(1.6, 0.17, ss(0.55, 1.5, w)));
+    (u.uMist.value as Vector4).set(0.9 * ss(0.3, 0.51, w), lerp(lerp(3.4, 1.15, ss(0.8, 1.7, w)), 0.85, ss(0.9, 2.4, w)), lerp(60, 44, ss(1, 3, w)), lerp(1.6, 0.17, ss(0.85, 1.75, w)));
 
     // --- the lens
     const v = this.way(Math.max(w, 0.52), cam, wide);
@@ -253,12 +253,12 @@ export class Studio {
     u.uLensA.value = lerp(u.uLensA.value as number, 0.02 * open, mine);
 
     // --- the sky on the wall
-    const ember = ss(0.05, 1.0, w);
+    const ember = ss(0.1, 2.1, w);
     const k = lerp(1, 0.62, ss(1.2, 2.6, w)) * (1 - 0.5 * dark);
     const s = u.uS.value as Vector3;
-    const [az, el] = [lerp(Math.atan2(s.x, s.z), (-71.5 * Math.PI) / 180, ss(0, 0.7, w)), lerp(Math.asin(s.y), (5.4 * Math.PI) / 180, ss(0, 0.8, w))];
+    const [az, el] = [lerp(Math.atan2(s.x, s.z), (-71.5 * Math.PI) / 180, ss(0, 1, w)), lerp(Math.asin(s.y), ((7 - 1.6 * ss(1.4, 2.4, w)) * Math.PI) / 180, ss(0, 1, w))];
     s.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-    (u.uEmb.value as Vector4).set(ember, lerp(0.023, 0.082, ss(0.05, 1.1, w)), 1.05 * lerp(1, 0.9, dark), 0.02);
+    (u.uEmb.value as Vector4).set(ember, lerp(0.023, 0.082, ss(0.1, 1.9, w)), 1.05 * lerp(1, 0.9, dark), 0.02);
     u.uRed.value = 0.18;
     const tint = (n: string, x: number, y: number, z: number) => (u[n].value as Color).lerp(this.c.setRGB(x * k, y * k, z * k), ember);
     tint("uSunL", 2.3, 0.62, 0.15);
@@ -422,6 +422,8 @@ export class Studio {
 
   /** Not in the studio: nothing of it is there. */
   off() {
+    // Without this its beams of light stay in the sky, wherever the lens goes.
+    this.w = 0;
     this.u.uHall.value = 0;
     (this.u.uMist.value as Vector4).x = 0;
     (this.u.uStu.value as Vector2).set(0, 0);

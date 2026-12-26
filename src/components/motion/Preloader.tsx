@@ -11,21 +11,22 @@
  * Count: the shown value is min(real progress, timed ramp). The ramp runs 0 → 100 over RAMP_S with
  * power2.inOut, so the count is always visible from 000 even when everything is cached; real
  * progress can only hold it back: fonts 8%, hero media [data-preload-media] 12%, and on pages with
- * the 3D journey its files, shaders and first pictures 80% (lib/journey-load). So Enter opens a
- * site that is complete. Fonts and media are given up at MAX_MS, the 3D world at WORLD_MS: it then
- * goes on loading behind the hero.
+ * the 3D journey its files, shaders and first pictures 80% (lib/journey-load). Enter opens a site
+ * that is complete, however long that takes. Fonts and media are given up at MAX_MS; the 3D world
+ * only if nothing at all has moved on for STUCK_S: it then goes on loading behind the hero.
  * At 100 the counter plays its outro (rises out of its mask, the line fades), then a simple "Enter"
  * button appears on its own: clicking it starts the background music (browsers only allow sound
  * after a user gesture), then the panels lift.
  * Exit (~1.3s): the counter rises out (yPercent −110, 0.6s mask) and the hairline fades; at .3s the
  * dark panel lifts on a constant 7° slant (left edge higher, 12.28vw = 100vw × tan 7°) over 0.9s
  * expoInOut, revealing an orange layer that follows 0.12s later; at .55s the hero intro starts.
- * Then scroll unlocks and ScrollTrigger refreshes.
+ * Then scroll unlocks and ScrollTrigger refreshes. After a reload the page is already back at its old place when the panel lifts.
  */
 import { useEffect, useRef, useState } from "react";
 import { gsap, ScrollTrigger } from "@/lib/gsap";
 import { isPlus } from "@/lib/motion-tokens";
 import { lockScroll, unlockScroll } from "@/lib/scroll";
+import { keepPlace, takePlace } from "@/lib/stay";
 import { setUI, startIntro } from "@/lib/store";
 import { creep, journeyLoad } from "@/lib/journey-load";
 import { startMusic } from "@/components/ui/SoundToggle";
@@ -34,7 +35,7 @@ import { EnterButton } from "./EnterButton";
 const RAMP_S = 1.8;
 const HOLD_S = 0.25;
 const MAX_MS = 4000;
-const WORLD_MS = 16000;
+const STUCK_S = 60;
 const TAN7 = Math.tan((7 * Math.PI) / 180); // 0.1228
 
 /** Clip polygon for a panel lifting on a 7° slant; p = 0 covers the screen, p = 1 is gone. */
@@ -59,12 +60,17 @@ export function Preloader() {
   const enterFn = useRef<() => void>(() => {});
   const dotRef = useRef<HTMLSpanElement>(null);
 
+  useEffect(() => keepPlace(), []);
+
   useEffect(() => {
     const html = document.documentElement;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce || !isPlus || html.classList.contains("no-preloader")) {
       html.classList.add("no-preloader");
-      const t = window.setTimeout(startIntro, 300);
+      const t = window.setTimeout(() => {
+        takePlace();
+        startIntro();
+      }, 300);
       const raf = requestAnimationFrame(() => setDone(true));
       return () => {
         window.clearTimeout(t);
@@ -82,7 +88,9 @@ export function Preloader() {
     window.scrollTo(0, 0);
 
     let real = 0;
-    let given = false;
+    /** Seconds since the 3D world last got any further. */
+    let still = 0;
+    let far = 0;
     const world = !!document.querySelector("[data-journey]");
     let crept = 0;
     let last = performance.now();
@@ -91,7 +99,11 @@ export function Preloader() {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       if (!world) return real;
-      crept = creep(crept, given ? 1 : journeyLoad.value, dt);
+      // The graphics driver has taken the world away and it is built again: the count goes back with it.
+      if (journeyLoad.value < far) crept = still = 0;
+      still = journeyLoad.value > far ? 0 : still + dt;
+      far = journeyLoad.value;
+      crept = creep(crept, still > STUCK_S ? 1 : far, dt);
       return real * 0.2 + crept * 80;
     };
     let fontsPart = 0;
@@ -134,6 +146,7 @@ export function Preloader() {
     // At 100 the splash waits for "Enter": that click is the user gesture browsers need before
     // they allow sound, so the music starts exactly as the site is revealed.
     let armed = false;
+    let outro: gsap.core.Timeline | null = null;
     const enter = () => {
       if (!armed || exiting) return;
       startMusic();
@@ -145,10 +158,11 @@ export function Preloader() {
       armed = true;
       // Everything is measured while nobody sees it, not in the middle of the first animation.
       ScrollTrigger.refresh();
+      takePlace();
       const box = enterRef.current;
       // 1. counter outro: the number rises out of its mask and the progress line fades
       // 2. then the Enter button appears on its own
-      gsap
+      outro = gsap
         .timeline({ delay: HOLD_S })
         .to(countRef.current, { yPercent: -110, duration: 0.6, ease: "mask" }, 0)
         .to(lineRef.current, { autoAlpha: 0, duration: 0.35, ease: "out" }, 0)
@@ -159,6 +173,17 @@ export function Preloader() {
         .call(() => {
           if (!exiting) setUI({ waiting: true });
         });
+    };
+
+    /** The world was lost while the button waited: the button goes, the count comes back. */
+    const disarm = () => {
+      armed = false;
+      outro?.pause(0).kill();
+      gsap.set(countRef.current, { yPercent: 0 });
+      gsap.set(lineRef.current, { autoAlpha: 1 });
+      gsap.set(enterRef.current, { autoAlpha: 0 });
+      if (enterRef.current) enterRef.current.style.pointerEvents = "none";
+      setUI({ waiting: false });
     };
 
     // Safety net: if anything hides the splash (display: none), never leave the hero waiting
@@ -190,6 +215,7 @@ export function Preloader() {
       if (!root.getClientRects().length) return skip();
       // The last stretch runs up quickly instead of jumping.
       const goal = Math.min(ramp.v, whole());
+      if (armed && goal < 100) disarm();
       shown = Math.min(goal, shown + Math.max(1.2, (goal - shown) * 0.12));
       render();
       glass();
@@ -198,7 +224,6 @@ export function Preloader() {
     gsap.ticker.add(tick);
     const rampTween = gsap.to(ramp, { v: 100, duration: RAMP_S, ease: "power2.inOut", delay: 0.15 });
     const force = window.setTimeout(() => (real = 100), MAX_MS);
-    const giveUp = window.setTimeout(() => (given = true), WORLD_MS);
 
     const update = () => {
       real = Math.min(100, fontsPart + mediaPart);
@@ -232,7 +257,6 @@ export function Preloader() {
       gsap.ticker.remove(tick);
       rampTween.kill();
       window.clearTimeout(force);
-      window.clearTimeout(giveUp);
       setUI({ preloader: false, waiting: false, leaving: false });
       unlockScroll("preloader");
     };

@@ -1,6 +1,7 @@
 /** The six pictures as one block of layers. Until the real ones are there, plain stand-ins are painted. */
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, UnsignedByteType, type WebGLRenderer } from "three";
 import { rng } from "../util";
+import { again } from "../net";
 import { COUNT, PICTURE } from "./trace";
 
 type G = CanvasRenderingContext2D;
@@ -138,9 +139,12 @@ export async function loadPictures(r: WebGLRenderer, files: (string | undefined)
   for (let k = 0; k < COUNT; k++) {
     let shown = false;
     if (files[k]) {
-      const img = new Image();
-      img.src = files[k]!;
-      shown = await img.decode().then(() => true, () => false);
+      let img = new Image();
+      shown = await again(() => {
+        img = new Image();
+        img.src = files[k]!;
+        return img.decode();
+      }).then(() => true, () => false);
       if (shown) {
         // Fills the frame; what is too long is cut at both ends.
         const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);

@@ -58,7 +58,7 @@ The single source of truth for the build. If code and this file disagree, this f
    - masked line reveals (portvio uses them in its menu)
    - the 7° slant (portvio's hero curtain)
    - zero-bounce springs
-   - the difference-blend cursor
+   - the cursor (its states; the look is our own)
 
    Nothing bounces and nothing glows neon.
 3. **Compositor-only motion.**
@@ -294,12 +294,12 @@ No WebGL: CSS gives the same look at these opacities and keeps the JS budget (§
 | Menu trigger while open | 42 |
 | Progress bar | 50 |
 | Grain | 55 |
-| Cursor | 60 |
+| Cursor | 95 |
 | Page-transition panels | 70 / 71 |
 | Preloader | 80 |
 | Skip link | 90 |
 
-The cursor stays visible over the menu (portvio behaviour).
+The cursor stays visible over the menu and the splash.
 
 ### 1.8 "More premium than portvio": the upgrade list
 
@@ -319,7 +319,7 @@ Each item names its portvio baseline, so a reviewer can see it extends the exist
 | U10 | **Horizontal pinned impact rail** with count-ups | No horizontal section | `<HorizontalRail>` §3.8 |
 | U11 | **Scroll-scrubbed image zooms** (contact background, case-study banners) | Parallax only | `<ScrollZoom>` |
 | U12 | **Slanted clip-path entry on Contact**, echoing the hero curtain | Hard edge | §3.11 |
-| U13 | **Context cursor:** difference dot plus labelled states ("View", "Open", "Copy") | Dot only | `<Cursor>` |
+| U13 | **Context cursor:** a drop of black liquid that changes its shape ("View", "Open", "Copy") | Dot only | `<Cursor>` |
 | U14 | **Magnetic buttons** (primary CTAs, Menu trigger, round icon buttons) | None | `<Magnetic>` |
 | U15 | **Page transitions:** orange then dark slanted panels with the route title | Instant swap | `<PageTransition>` |
 | U16 | **Compact floating Menu pill** after the hero | Absolute nav only (scrolls away) | §3.1 |
@@ -382,7 +382,6 @@ In `motion`, pass the Framer form directly: `{ type: "spring", duration, bounce 
 | `springUI` | `{duration:.6, bounce:0}` | 236.8 / 30.8 | 109ms / 253ms / 0.63s | Buttons, card hover, menu panel, slot swaps, cursor states |
 | `springFade` | `{duration:.4, bounce:0}` | 532.9 / 46.2 | 72ms / 169ms / 0.44s | Backdrop fades |
 | `springSnappy` | `{duration:.4, bounce:.2}` | 505.6 / 36.0 (1.4% overshoot) | 67ms / 132ms / 0.42s | Hamburger ↔ X, accordion "+" rotation |
-| `springCursor` | `{stiffness:400, damping:60, mass:1}` | 400 / 60 (ζ 1.5) | 111ms / 322ms / 0.93s | Cursor follow |
 | `springToggle` | `{stiffness:500, damping:60, mass:1}` | 500 / 60 (ζ 1.34) | 91ms / 252ms / 0.72s | Toggles; reference for scroll smoothing |
 | `springCard` | `{stiffness:300, damping:100, mass:1}` | 300 / 100 (ζ 2.9) | 234ms / 754ms / 2.24s (95% at 978ms) | Process card pop |
 
@@ -678,31 +677,19 @@ See §3.2 and §3.3.
 
 #### `<Cursor>` (U13)
 
-Mounted once in the root layout, fine pointers only, `aria-hidden`.
+A drop of the black liquid of the Tech Stack with an ember in it, drawn by three.js on a small canvas of its own (`src/three/cursor.ts`, 176pt). Its middle is exactly where the pointer is; only its tail is late. The native arrow is hidden only while the drop is there: it comes back if the machine draws too slowly for a pointer or the graphics driver takes the drop away. z 95. It is made after everything else has been loaded. Fine pointers only; off under reduced motion; hidden during page transitions.
 
-**Base (portvio exact)** [pv: interactions §1.1]:
-- A 14×14 `#FFF` circle, `border-radius: 100px`, `mix-blend-mode: difference`, `position: fixed; pointer-events: none; z-index: 60`.
-- Follows the pointer with `springCursor` (stiffness 400, damping 60, mass 1).
-- Offset +16 / +16 with bottom-centre alignment (`translate(-50%, 0)`). The native cursor stays visible.
-- Starts at opacity 0 (portvio). It fades in on the first `pointermove` and fades out on `pointerleave` of `document.documentElement`, both as `opacity` on `springFade` (0.44s). Portvio's fade duration was not captured, so this value is **New**. On the first move the position is set without a spring, so the dot never flies in from (0, 0).
+| State | Shape | Where |
+| --- | --- | --- |
+| `default` | Drop with a tail when it moves fast | Everywhere |
+| `link` | Opens into a ring with a point of light | Any `a` or `button`, and links that lie in the 3D world |
+| `turn` | Two small drops circle round it, closer while held | What can be turned (the ball of the Tech Stack) |
+| `slide` | Two small drops pull left and right | What can be drawn sideways (the last row of the Work) |
+| `write` | A thin line of light | Text fields |
+| `open` / `copy` | Dark disc with a word ("Copy" → "Copied") | `data-cursor` |
+| `view` / `play` | Large dark disc with a word | `data-cursor` |
 
-**Context states**, set by `data-cursor="view|open|copy|play|hide"` on the hovered element (the nearest ancestor wins):
-
-| State | Visual | Where |
-|---|---|---|
-| `view` | Grows to an 88px circle, `#FFF`, `mix-blend-mode: normal`, label "View" in `micro` `#0D0D0D`. It centres on the pointer (offset animates 16 → 0), and the native cursor is hidden inside the element (`cursor: none`) | Work cards, next-project block |
-| `open` | 64px circle, label "Open" (or "Close" when the row is open) | Expertise rows |
-| `copy` | 64px circle, label "Copy", then "Copied" for 1.2s after a click | Footer and contact email |
-| `play` | 88px circle, label "Play", normal blend | Showreel frame |
-| `link` | Scales to 0.5 (7px); the native hand cursor carries the affordance | Any `a` or `button` without a state |
-| `hide` | Opacity 0 | Form inputs, textareas |
-
-- **Implementation:**
-  - The element is always 88px, scaled down to 14/88 = 0.159 at rest, so size changes animate `scale` only, on `springUI`. It never scales from 0 **[taste: Motion, never `scale(0)`]**.
-  - The label fades in over 0.15s `out` after the scale passes 70%.
-  - x and y come from `motion`'s `useSpring` with exact stiffness and damping, plus a small external store, so a pointer move never triggers a React re-render.
-- Hidden while the preloader or a page transition runs. Off under reduced motion.
-- taste.md's refuse list bans custom cursors. We override that because the brief asks for mouse effects and portvio has a cursor (§8).
+A press squeezes it and sends out a wave. Never a hand. The 3D world tells through `Chapter.grip()` what the hand can do.
 
 #### `<Preloader>` (U1)
 

@@ -165,7 +165,7 @@ export class Drive implements Chapter {
     const low = ctx.tier === "low";
     const { world: all, camera: cam } = this;
     this.also = [all];
-    const rt = (samples: number, depthBuffer: boolean) => new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples, depthBuffer, minFilter: LinearFilter, magFilter: LinearFilter });
+    const rt = (samples: number, depthBuffer: boolean) => new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples, depthBuffer, resolveDepthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
     this.shot = rt(low ? 2 : 4, true);
     this.mist = rt(0, false);
     this.mirror = rt(0, true);

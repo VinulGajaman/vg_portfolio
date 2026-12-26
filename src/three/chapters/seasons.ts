@@ -411,6 +411,9 @@ export class Evening implements Chapter {
   get overlay() {
     return this.end.person.scene;
   }
+  get covered() {
+    return this.end.person.whole;
+  }
   get also() {
     return this.end.also;
   }

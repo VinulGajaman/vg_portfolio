@@ -1,32 +1,37 @@
-/** All projects (/work): every project as a <WorkCard>, newest first as in the CV. */
+/** All work: every project, the ones with pictures first. */
 import type { Metadata } from "next";
-import { SectionHeader } from "@/components/ui/SectionHeader";
-import { WorkCard } from "@/components/work/WorkCard";
+import { RevealText } from "@/components/motion/RevealText";
+import { files, Picture } from "@/components/work/Picture";
+import { Works } from "@/components/work/Works";
 import { projects, work } from "@/content/projects";
+import "./work.css";
 
 export const metadata: Metadata = {
-  title: "All Projects",
-  description: "Every project: real-time backends, mobile and IoT apps, Web3 wallets, cloud-native platforms and AI.",
+  title: "All Work",
+  description: "Every project: apps, websites, a browser game, real-time backends, IoT, cloud platforms and AI.",
   alternates: { canonical: "/work" },
 };
 
 export default function AllWork() {
+  const items = projects.map((p, i) => ({
+    slug: p.slug,
+    title: p.title,
+    kind: p.kind,
+    year: p.year,
+    description: p.description,
+    picture: files(`work-${p.slug}-wide`) ? <Picture name={`work-${p.slug}-wide`} alt={p.alt ?? p.title} first={i === 0} sizes="(min-width: 810px) 60vw, 100vw" /> : null,
+  }));
   return (
-    <section className="section-layer px-[var(--gutter)] pb-[140px] pt-[140px] md:pt-[160px] lg:pt-[180px]">
-      <div className="container-site">
-        <SectionHeader eyebrow={work.allEyebrow} title={work.allTitle} counter={work.counter} titleId="all-work-title" className="heading-gap" />
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
-          {projects.map((p, i) => (
-            <WorkCard
-              key={p.slug}
-              project={p}
-              number={String(i + 1).padStart(2, "0")}
-              sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw"
-              className="aspect-[4/5]"
-            />
-          ))}
-        </div>
-      </div>
+    <section className="work-page section-layer" aria-labelledby="all-work">
+      <Works
+        items={items}
+        words={work.all}
+        title={
+          <RevealText as="h1" id="all-work" mode="chars" trigger="intro" className="work-h1">
+            {work.all.title}
+          </RevealText>
+        }
+      />
     </section>
   );
 }

@@ -158,8 +158,15 @@ export async function loadPictures(r: WebGLRenderer, files: (string | undefined)
     if (!shown) for (let i = 0, r = rng(9 + k); i < px.length; i += 4) for (let j = 0, d = (r() - 0.5) * 5; j < 3; j++) px[i + j] += d;
     data.set(px, k * w * h * 4);
     let sum = 0;
-    for (let i = 0; i < px.length; i += 400) sum += ((px[i] * 0.3 + px[i + 1] * 0.6 + px[i + 2] * 0.1) / 255) ** 2;
-    gain.push(Math.min(2.2, Math.max(0.8, (0.32 / Math.max(0.01, sum / (px.length / 400))) ** 0.45)));
+    // A strong colour is as bright as its strongest part, or the lamp burns it out.
+    for (let i = 0; i < px.length; i += 400) {
+      const most = Math.max(px[i], px[i + 1], px[i + 2]);
+      const full = most ? 1 - Math.min(px[i], px[i + 1], px[i + 2]) / most : 0;
+      const light = px[i] * 0.3 + px[i + 1] * 0.6 + px[i + 2] * 0.1;
+      sum += ((light + (most - light) * full) / 255) ** 2;
+    }
+    const dark = 0.32 / Math.max(0.01, sum / (px.length / 400));
+    gain.push(Math.min(2.2, Math.max(0.5, dark ** (dark < 1 ? 0.85 : 0.45))));
     await breathe();
   }
   const t = new DataArrayTexture(data, w, h, COUNT);

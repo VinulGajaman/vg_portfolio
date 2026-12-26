@@ -16,6 +16,7 @@
  *   - Off for reduced motion.
  * Canvas 2D (no WebGL) so it renders identically on every GPU / browser.
  */
+import { getUI } from "@/lib/store";
 import { useEffect, useRef } from "react";
 import { useReducedMotion } from "@/lib/hooks";
 import { cn } from "@/lib/cn";
@@ -66,7 +67,8 @@ function makeNoise(seed: number) {
 /** Raw pixels of each generated texture, so WebGL can upload them without a GPU readback. */
 const texPixels = new WeakMap<HTMLCanvasElement, ImageData>();
 
-function smokeTexture(seed: number, size = 256): HTMLCanvasElement {
+/** One smoke texture, a few rows at a time: `rows` until it is true. */
+function smokeTexture(seed: number, size = 256) {
   const c = document.createElement("canvas");
   c.width = c.height = size;
   const ctx = c.getContext("2d")!;
@@ -83,7 +85,8 @@ function smokeTexture(seed: number, size = 256): HTMLCanvasElement {
     }
     return v;
   };
-  for (let y = 0; y < size; y++) {
+  let y = 0;
+  const row = () => {
     for (let x = 0; x < size; x++) {
       const nx = x / size - 0.5;
       const ny = y / size - 0.5;
@@ -101,10 +104,18 @@ function smokeTexture(seed: number, size = 256): HTMLCanvasElement {
       img.data[i + 2] = Math.round(135 + 80 * v);
       img.data[i + 3] = Math.round(a * 255);
     }
-  }
-  ctx.putImageData(img, 0, 0);
-  texPixels.set(c, img);
-  return c;
+  };
+  return () => {
+    const until = performance.now() + 6;
+    while (y < size && performance.now() < until) {
+      row();
+      y++;
+    }
+    if (y < size) return null;
+    ctx.putImageData(img, 0, 0);
+    texPixels.set(c, img);
+    return c;
+  };
 }
 
 /** Smoke textures are expensive to generate, so build them once per page, in idle time. */
@@ -118,9 +129,15 @@ function ensureTextures() {
     "requestIdleCallback" in window
       ? (cb) => window.requestIdleCallback(cb, { timeout: 600 })
       : (cb) => window.setTimeout(cb, 60);
+  let rows: ReturnType<typeof smokeTexture> | null = null;
   const next = () => {
     if (texCache.length >= TEX_SEEDS.length) return;
-    texCache.push(smokeTexture(TEX_SEEDS[texCache.length], 288));
+    rows ??= smokeTexture(TEX_SEEDS[texCache.length], 288);
+    const done = rows();
+    if (done) {
+      texCache.push(done);
+      rows = null;
+    }
     idle(next);
   };
   idle(next);
@@ -402,7 +419,7 @@ export function HeroMist({ className, density = 1 }: { className?: string; densi
           const k = IX(i, j);
           const nx = 0.5 * (Math.abs(curl[k + 1]) - Math.abs(curl[k - 1]));
           const ny = 0.5 * (Math.abs(curl[k + S]) - Math.abs(curl[k - S]));
-          const len = Math.hypot(nx, ny) + 1e-5;
+          const len = Math.sqrt(nx * nx + ny * ny) + 1e-5;
           u[k] += dt * eps * (ny / len) * curl[k];
           v[k] -= dt * eps * (nx / len) * curl[k];
         }
@@ -412,15 +429,24 @@ export function HeroMist({ className, density = 1 }: { className?: string; densi
     const ptr = { x: -1e4, y: -1e4, vx: 0, vy: 0, t: 0, active: 0 };
 
     let airT = 0;
+    let airU = new Float32Array(0);
+    let airV = airU;
     const simulate = (dt: number) => {
       airT += dt;
       // 0. ambient air: slow, large swirls that keep the smoke billowing and curling on its own
       const A = 1.6;
+      if (airU.length <= gw) [airU, airV] = [new Float32Array(gw + 1), new Float32Array(gw + 1)];
+      for (let i = 1; i <= gw; i++) {
+        airU[i] = Math.cos(i * 0.19 - airT * 0.45);
+        airV[i] = Math.cos(i * 0.27 + airT * 0.55);
+      }
       for (let j = 1; j <= gh; j++) {
+        const su = dt * A * Math.sin(j * 0.31 + airT * 0.7);
+        const sv = dt * A * Math.sin(j * 0.23 - airT * 0.38);
         for (let i = 1; i <= gw; i++) {
           const k = IX(i, j);
-          u[k] += dt * A * Math.sin(j * 0.31 + airT * 0.7) * Math.cos(i * 0.19 - airT * 0.45);
-          v[k] += dt * A * Math.cos(i * 0.27 + airT * 0.55) * Math.sin(j * 0.23 - airT * 0.38);
+          u[k] += su * airU[i];
+          v[k] += sv * airV[i];
         }
       }
       // 1. the hand moves the air (cells / s), as a soft gaussian brush
@@ -530,6 +556,7 @@ export function HeroMist({ className, density = 1 }: { className?: string; densi
     resize();
 
     const moveTo = (clientX: number, clientY: number) => {
+      if (covered || !visible) return;
       const r = canvas.getBoundingClientRect();
       const x = clientX - r.left;
       const y = clientY - r.top;
@@ -625,7 +652,9 @@ export function HeroMist({ className, density = 1 }: { className?: string; densi
     let skip = false;
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      if (!visible || covered || document.hidden || !W) {
+      const ui = getUI();
+      // Not behind the splash while the 3D world is being built: it starts to drift as soon as Enter waits.
+      if (!visible || covered || document.hidden || !W || (ui.preloader && !ui.waiting && !ui.leaving)) {
         last = now;
         return;
       }

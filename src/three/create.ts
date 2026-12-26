@@ -1,12 +1,10 @@
 /** Builds the whole journey. Loaded lazily (own chunk): three.js never touches the first paint. */
 import "./sound";
 import { Color, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture, TextureLoader, type Object3D } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { skillGroups } from "@/content/stack";
-import { projects, work } from "@/content/projects";
+import { featured, work } from "@/content/projects";
 import { journeyLoad } from "@/lib/journey-load";
 import { Engine, type Slot } from "./engine";
-import { Sea } from "./chapters/sea";
 import { loadWhale } from "./humpback";
 import { Shoal } from "./chapters/shoal";
 import { Ocean } from "./ocean";
@@ -22,7 +20,6 @@ import { contactScene } from "./contact-scene";
 import { experienceScene } from "./experience-scene";
 import { expertiseScene } from "./expertise-scene";
 import { loadPictures } from "./cinema/pictures";
-import { Shaft } from "./chapters/shaft";
 import type { Chapter, Tier } from "./types";
 import { workScene } from "./work-scene";
 import { YEARS } from "./script";
@@ -47,7 +44,6 @@ const PARTS = { files: 0.25, built: 0.2, made: 0.4, drawn: 0.15 };
 /** `quiet` comes back when no animation of the page is running: only then is there time for heavy work. Files are fetched meanwhile. */
 export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet: () => Promise<void>): Promise<Engine> {
   const tex = new TextureLoader().setPath("/textures/journey/");
-  const glb = new GLTFLoader().setPath("/models/");
   // Safari turns such pictures the wrong way up in some versions: there the usual way.
   const aside = typeof createImageBitmap === "function" && !/^((?!chrome|android).)*safari/i.test(navigator.userAgent);
   const load = async (name: string, srgb: boolean, repeat: boolean) => {
@@ -76,8 +72,14 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   stage?.catch(() => undefined);
   const floors = stage ? Promise.all(["a", "b"].map((n) => load(`studio_${n}${s}`, false, false))) : null;
   floors?.catch(() => undefined);
-  // Scenes that only the address asks for: their code is fetched only then.
+  // Scenes that only the address asks for: their code and their files are fetched only then.
+  const oldEnd = !(stage && job === "cinema");
+  const oldYears = !(tree && job === "cinema");
+  const glb = (name: string) => import("three/examples/jsm/loaders/GLTFLoader.js").then(async (m) => (await new m.GLTFLoader().loadAsync(`/models/${name}.glb`)).scene as Object3D);
   const extra = {
+    sea: oldEnd ? import("./chapters/sea") : null,
+    shaft: oldYears ? import("./chapters/shaft") : null,
+    models: Promise.all([oldEnd ? glb("monolith") : null, oldYears ? glb("shaft") : null, expert === "board" ? glb("pcb") : null]),
     moon: about === "moon" ? import("./chapters/moon") : null,
     whale: about === "whale" ? import("./chapters/whale") : null,
     board: expert === "board" ? import("./chapters/board") : null,
@@ -99,11 +101,10 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   const files = Promise.all([
     load("rock_c", true, true),
     load("rock_n", false, true),
-    load("rock_r", false, true),
+    oldEnd ? load("rock_r", false, true) : null,
     load(`rock_g${s}`, false, true),
     // Only for the circuit board.
     ...[tier === "high" ? "pcb_mask" : "pcb_mask_s", "pcb_glow", "pcb_ao"].map((n) => (expert === "board" ? load(n, false, false) : null)),
-    ...["monolith", "pcb", "shaft"].map((n) => (n === "pcb" && expert !== "board" ? null : glb.loadAsync(`${n}.glb`))),
     // The ocean has no moon.
     ...(about === "shoal" ? [] : [load(`moon_c${s}`, true, false), load(`moon_s${s}`, false, false), load("moon_h", false, false)]),
   ] as const);
@@ -146,7 +147,8 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   const measured = liquid.prepare(breathe);
 
-  const [rock_c, rock_n, rock_r, rock_g, pcb_mask, pcb_glow, pcb_ao, stone, pcb, shaft, ...moons] = (await files) as unknown as Texture[] & { [k: number]: { scene: Object3D } };
+  const [rock_c, rock_n, rock_r, rock_g, pcb_mask, pcb_glow, pcb_ao, ...moons] = (await files) as Texture[];
+  const [stone, shaft, pcb] = await extra.models;
   await document.fonts.ready;
   await document.fonts.load("700 40px " + getComputedStyle(document.documentElement).getPropertyValue("--font-clash")).catch(() => undefined);
 
@@ -168,16 +170,14 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     engine.renderer.initTexture(t);
     await breathe();
   }
-  const root = (g: unknown) => (g as { scene: Object3D }).scene;
-  const sea = new Sea(ctx, root(stone));
-  if (contactScene() === "sea") await sea.light(breathe);
+  const sea = extra.sea ? new (await extra.sea).Sea(ctx, stone!) : null;
+  if (contactScene() === "sea") await sea?.light(breathe);
   await breathe();
   const whale = bodies[0] ? await loadWhale(bodies[0]) : null;
   await breathe();
   const moon = extra.moon ? new (await extra.moon).Moon(ctx) : extra.whale ? new (await extra.whale).Whale(ctx, whale!) : new Shoal(ctx, ocean, whale!, liquid);
   await breathe();
-  // Tech Stack. The former scene, glass blocks under water, is in chapters/tank.ts: new Tank(ctx, names), into "flip", shift 1.15,
-  // with SCREENS.stack 3 and LENGTH.stack 2.6 in script.ts.
+  // Tech Stack.
   const model = await loadGiant(bodies[1], breathe);
   await breathe();
   const stack = new Tale(ctx, ocean, drop, model, skillGroups);
@@ -199,7 +199,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   const board = extra.flight ? new (await extra.flight).Flight(ctx, ocean, model2!)
     : extra.meteor ? new (await extra.meteor).Meteor(ctx, model2!)
     : extra.silk ? new (await extra.silk).Silk(ctx)
-    : extra.board ? new (await extra.board).Board(ctx, root(pcb), materials)
+    : extra.board ? new (await extra.board).Board(ctx, pcb!, materials)
     : new Paper(ctx, stack);
   await breathe();
   make(board);
@@ -209,11 +209,11 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   const drive = new Drive(ctx, sheet, ocean, await loadCar(car), job === "cinema");
   await breathe();
   make(drive);
-  // Work. The former scene, a vault, is in chapters/vault.ts: new Vault(ctx, root(vault.glb), materials, numbers), into "lens", shift 1.05.
+  // Work.
   const pictures = await loadPictures(engine.renderer, files2, tier === "low", breathe);
   await breathe();
   const small = (w: readonly string[]) => w.map((t, i) => (i ? t.toLowerCase() : t[0] + t.slice(1).toLowerCase()));
-  const titles = [small(work.title), ...projects.map((p) => p.lines), [work.eyebrow]];
+  const titles = [small(work.title), ...featured.map((p) => p.lines), [work.eyebrow]];
   const four = await extra.tree;
   await extra.letters?.catch(() => undefined);
   // The air of the pier already knows the sun of the four seasons.
@@ -244,11 +244,11 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   make(cinema);
   await breathe();
-  const rise = seasons ?? new Shaft(ctx, root(shaft), materials, YEARS);
+  const rise = seasons ?? new (await extra.shaft!).Shaft(ctx, shaft!, materials, YEARS);
   await breathe();
   make(rise);
   await breathe();
-  const last2 = evening ?? sea.contact;
+  const last2 = evening ?? sea!.contact;
   make(last2);
   const slot = (id: string, chapter: Slot["chapter"], into: Slot["into"], shift: number): Slot => ({ id, chapter, into, shift, top: 0, height: 0 });
   engine.slots = [
@@ -265,8 +265,19 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   engine.measure();
   engine.resize();
   await breathe();
-  await Promise.all([...making, measured]);
-  await engine.warmup(breathe, () => count("drawn", engine.slots.length));
+  await measured;
+  const [ofDrop, ofMoon, ofGiant, ofBoard, ofDrive, ofCinema, ofRise, ofLast] = making;
+  const [about2, stack2, expertise2, process2, work2, experience2, contact2] = engine.slots;
+  // The black drop takes the longest: its chapter comes last.
+  await engine.warmup(breathe, () => count("drawn", engine.slots.length + 1), [
+    { slot: about2, made: ofMoon },
+    { slot: expertise2, made: Promise.all([ofGiant, ofBoard]) },
+    { slot: process2, made: ofDrive },
+    { slot: work2, made: ofCinema },
+    { slot: experience2, made: ofRise },
+    { slot: contact2, made: ofLast },
+    { slot: stack2, made: Promise.all([ofDrop, ofGiant]) },
+  ]);
   (window as unknown as { __journey?: unknown }).__journey = { engine, sea, moon, giant, tale: stack, drive, cinema, rise };
   return engine;
 }

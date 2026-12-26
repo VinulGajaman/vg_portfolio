@@ -137,7 +137,7 @@ export class Post {
 
   constructor(samples: number) {
     const rt = (s = 0, depth = false) =>
-      new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: s, depthBuffer: depth, minFilter: LinearFilter, magFilter: LinearFilter });
+      new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: s, depthBuffer: depth, resolveDepthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
     this.a = rt(samples, true);
     this.b = rt(samples, true);
     this.flat = rt();

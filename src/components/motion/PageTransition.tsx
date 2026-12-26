@@ -10,6 +10,7 @@
  * Hash links to home from a detail page scroll to the anchor before the reveal.
  * Back/Forward: no cover; scroll restored by hand (history.scrollRestoration = "manual",
  * sessionStorage "vg-scroll:<path>"), then a 0.3s fade-in. Reduced motion: 200ms crossfade.
+ * To or from a project with a picture there is no cover: its picture itself carries the visitor over, see src/lib/passage.ts.
  * A page that is slow to come over the network shows <Dawn>: under the title, or over the empty page.
  */
 import {
@@ -28,13 +29,15 @@ import { resetIntro, setUI, startIntro } from "@/lib/store";
 import { prefersReducedMotion } from "@/lib/hooks";
 import { isPlus } from "@/lib/motion-tokens";
 import { loading } from "@/lib/loading";
+import { passage } from "@/lib/passage";
 import { Dawn } from "@/components/ui/Dawn";
+import { useMediaMap } from "@/components/providers/MediaProvider";
 import { getProject } from "@/content/projects";
 import { RevealText } from "./RevealText";
 
 type Ctx = {
   /** Navigate with the cover → swap → reveal sequence. */
-  navigate: (href: string, title?: string) => void;
+  navigate: (href: string, title?: string, from?: Element | null) => void;
 };
 
 const PageTransitionContext = createContext<Ctx>({
@@ -63,6 +66,18 @@ export function titleForPath(pathname: string): string {
   return "Vinul Gajaman";
 }
 
+/** The project a path belongs to. */
+export const slugOf = (path: string) => norm(path).match(/^\/work\/([^/]+)$/)?.[1];
+export const pictureOf = (slug: string) => `work-${slug}-wide`;
+
+/** Where the picture of this project comes to rest on the page that has just been opened: loaded, so that nothing blinks. */
+async function berth(slug: string) {
+  const el = document.querySelector<HTMLElement>(`[data-picture-of="${slug}"]`);
+  const img = el?.querySelector("img");
+  if (img) await Promise.race([img.decode().catch(() => undefined), new Promise((r) => setTimeout(r, 1200))]);
+  return el;
+}
+
 const storeKey = (path: string) => `vg-scroll:${norm(path)}`;
 function saveScroll(path: string) {
   try {
@@ -87,6 +102,7 @@ const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()
 export function PageTransitionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const media = useMediaMap();
   const orangeRef = useRef<HTMLDivElement>(null);
   const darkRef = useRef<HTMLDivElement>(null);
   const busy = useRef(false);
@@ -151,7 +167,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   const navigate = useCallback(
-    async (href: string, destTitle?: string) => {
+    async (href: string, destTitle?: string, from?: Element | null) => {
       if (busy.current) return;
       const url = new URL(href, window.location.href);
       if (url.origin !== window.location.origin) {
@@ -165,6 +181,9 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      // To a project, or from one back to the list: its picture goes along.
+      const carried = slugOf(url.pathname) ?? (norm(url.pathname) === "/work" ? slugOf(window.location.pathname) : undefined);
+      const picture = carried && media[pictureOf(carried)]?.src;
       busy.current = true;
       saveScroll(window.location.pathname);
       const reduce = prefersReducedMotion() || !isPlus;
@@ -193,6 +212,21 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
         ScrollTrigger.refresh();
         startIntro();
         await gsap.to(dark, { autoAlpha: 0, duration: 0.2, ease: "out" });
+      } else if (picture && (await passage.cover({ src: picture, from: from ?? document.querySelector(`[data-picture-of="${carried}"]`) }))) {
+        resetIntro();
+        await go();
+        scrollToTarget(url.hash || 0, { immediate: true, force: true });
+        await nextFrame();
+        ScrollTrigger.refresh();
+        const place = await berth(carried!);
+        // Back in the list the picture lies somewhere below.
+        if (place && !slugOf(url.pathname)) {
+          const r = place.getBoundingClientRect();
+          scrollToTarget(Math.max(0, r.top + getScrollY() - Math.max(90, (window.innerHeight - r.height) / 2)), { immediate: true, force: true });
+          await nextFrame();
+        }
+        gsap.delayedCall(0.35, startIntro);
+        await passage.settle(place);
       } else {
         setTitle(destTitle ?? titleForPath(url.pathname));
         setTitleKey((k) => k + 1);
@@ -223,7 +257,7 @@ export function PageTransitionProvider({ children }: { children: ReactNode }) {
       setUI({ transitioning: false });
       busy.current = false;
     },
-    [router],
+    [router, media],
   );
 
   return (

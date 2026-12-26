@@ -256,28 +256,16 @@ const base: MediaSlotDef[] = [
   },
 ];
 
-/** One image per project: the card on the home page / /work, and the case-study banner. */
+/** The main picture of every project: on the water of the home page, in /work and at the top of its own page. */
 const projectSlots: MediaSlotDef[] = projects.map((p) => ({
-  id: `work-${p.slug}-cover`,
-  kind: "image" as const,
-  aspect: "4:3",
-  ratio: r(4, 3),
-  px: "2400×1800",
-  usedIn: `Work card + case-study banner: ${p.title}`,
-  required: true,
-  alt: `${p.title} cover`,
-}));
-
-/** What the water shows in the journey on the home page; where there is none, the cover is used. */
-const wideSlots: MediaSlotDef[] = projects.map((p) => ({
   id: `work-${p.slug}-wide`,
   kind: "image" as const,
   aspect: "16:9",
   ratio: r(16, 9),
   px: "1920×1080",
-  usedIn: `Home page, on the water: ${p.title}`,
+  usedIn: `Home page, /work and its own page: ${p.title}`,
   required: false,
-  alt: `${p.title}`,
+  alt: p.alt ?? p.title,
 }));
 
 const logoSlots: MediaSlotDef[] = stackTiles.map((t) => ({
@@ -291,7 +279,7 @@ const logoSlots: MediaSlotDef[] = stackTiles.map((t) => ({
   alt: `${t.name} logo`,
 }));
 
-export const mediaSlots: MediaSlotDef[] = [...base, ...projectSlots, ...wideSlots, ...logoSlots];
+export const mediaSlots: MediaSlotDef[] = [...base, ...projectSlots, ...logoSlots];
 
 const byId = new Map(mediaSlots.map((s) => [s.id, s]));
 

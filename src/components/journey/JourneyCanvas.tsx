@@ -60,7 +60,7 @@ const BEFORE = 0.08;
 /** Longer than this nobody is kept from the copy; the world then comes in behind it. */
 const PATIENCE_MS = 20000;
 
-type Beat = { el: HTMLElement; id: string; fill: number[] | null; from: number; to: number; top: number; height: number; shown: number; edge: number };
+type Beat = { el: HTMLElement; id: string; fill: number[] | null; from: number; to: number; top: number; height: number; shown: number; edge: number; put: { "--fill"?: string; "--gone"?: string } };
 
 export function JourneyCanvas() {
   const ref = useRef<HTMLDivElement>(null);
@@ -111,7 +111,7 @@ export function JourneyCanvas() {
         // Places in screens from where the section comes in; its height does not matter then.
         const sc = el.dataset.screens?.split(",").map((v) => (Number(v) * window.innerHeight) / (r.height + window.innerHeight));
         const [from, to, edge] = sc ? sc : own ? own.split(",").map(Number) : [Number(el.dataset.from), Number(el.dataset.to), Number(el.dataset.edge)];
-        return { el, id: s.id, fill: (sc ? fill?.map((v) => (v * window.innerHeight) / (r.height + window.innerHeight)) : fill) ?? null, from, to, top: r.top + window.scrollY, height: r.height, shown: old?.shown ?? -1, edge };
+        return { el, id: s.id, fill: (sc ? fill?.map((v) => (v * window.innerHeight) / (r.height + window.innerHeight)) : fill) ?? null, from, to, top: r.top + window.scrollY, height: r.height, shown: old?.shown ?? -1, edge, put: old?.put ?? {} };
       });
       // While the page is being left, the section can be gone already.
       const last = circle.on ? document.getElementById("contact") : null;
@@ -202,14 +202,21 @@ export function JourneyCanvas() {
       if (backwards() && e.touches[0].clientY - pulled > 26) go("back");
     };
 
+    // Only what has changed: every write makes the browser look at all the letters again.
+    const put = (b: Beat, name: "--fill" | "--gone", k: number) => {
+      const v = Math.min(1, Math.max(0, k)).toFixed(3);
+      if (b.put[name] === v) return;
+      b.put[name] = v;
+      b.el.style.setProperty(name, v);
+    };
     const text = (y: number) => {
       const vh = window.innerHeight;
       for (const b of beats) {
         const p = toStory(b.id, (y + vh - b.top) / (b.height + vh));
         // Words that light up one after the other as the page moves.
-        if (b.fill && p > b.from - 0.1 && p < b.to + 0.1) b.el.style.setProperty("--fill", Math.min(1, Math.max(0, (p - b.fill[0]) / (b.fill[1] - b.fill[0]))).toFixed(3));
+        if (b.fill && p > b.from - 0.1 && p < b.to + 0.1) put(b, "--fill", (p - b.fill[0]) / (b.fill[1] - b.fill[0]));
         // The third and fourth number: while they leave again.
-        if (b.fill?.[3] && p > b.from - 0.1 && p < b.to + 0.1) b.el.style.setProperty("--gone", Math.min(1, Math.max(0, (p - b.fill[2]) / (b.fill[3] - b.fill[2]))).toFixed(3));
+        if (b.fill?.[3] && p > b.from - 0.1 && p < b.to + 0.1) put(b, "--gone", (p - b.fill[2]) / (b.fill[3] - b.fill[2]));
         const o = smooth((p - b.from) / b.edge) * smooth((b.to - p) / b.edge);
         if (Math.abs(o - b.shown) < 0.002 && (o > 0) === (b.shown > 0)) continue;
         b.shown = o;
@@ -329,6 +336,14 @@ export function JourneyCanvas() {
       engine?.resize();
       measure();
     };
+    // The window and the page tell of the same change: once for both.
+    let sized = 0;
+    const onSized = () => {
+      sized ||= requestAnimationFrame(() => {
+        sized = 0;
+        onSize();
+      });
+    };
     const onLost = () => {
       engine = null;
       // Build the world again on a fresh canvas. If it keeps happening, stay with the plain page.
@@ -347,7 +362,7 @@ export function JourneyCanvas() {
     measure();
     gsap.ticker.add(tick);
     ScrollTrigger.addEventListener("refresh", measure);
-    window.addEventListener("resize", onSize);
+    window.addEventListener("resize", onSized);
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointermove", onDrag, { passive: true });
     window.addEventListener("pointerdown", onDown);
@@ -360,7 +375,7 @@ export function JourneyCanvas() {
     window.addEventListener("touchmove", onPull, { passive: true });
     document.addEventListener("focusin", onFocus);
     canvas?.addEventListener("webglcontextlost", onLost);
-    const ro = new ResizeObserver(onSize);
+    const ro = new ResizeObserver(onSized);
     ro.observe(document.body);
 
     if (!world) off();
@@ -382,7 +397,8 @@ export function JourneyCanvas() {
       gsap.ticker.remove(tick);
       ro.disconnect();
       ScrollTrigger.removeEventListener("refresh", measure);
-      window.removeEventListener("resize", onSize);
+      cancelAnimationFrame(sized);
+      window.removeEventListener("resize", onSized);
       window.removeEventListener("pointermove", onMove);
       clearTimeout(wait);
       html.style.userSelect = "";

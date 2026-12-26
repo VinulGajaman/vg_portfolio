@@ -99,10 +99,11 @@ export const MediaSlot = forwardRef<HTMLDivElement, MediaSlotProps>(function Med
     (el: HTMLImageElement | HTMLVideoElement) => {
       if (readyOnce.current) return;
       readyOnce.current = true;
-      scheduleRefresh();
+      // A picture that fills its frame moves nothing.
+      if (!fill) scheduleRefresh();
       onReady?.(el);
     },
-    [onReady],
+    [fill, onReady],
   );
 
   if (media && priority && kind === "image") {

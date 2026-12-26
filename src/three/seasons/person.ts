@@ -68,6 +68,11 @@ export class Person {
     return { x: (this.box.x + l.x * w) * 2 - 1, y: (this.box.y + (1 - l.y) * h) * 2 - 1, r: l.r * h * 2 };
   }
 
+  /** It is the photograph, from edge to edge. */
+  get whole() {
+    return this.scene.visible && (this.mat.uniforms.uLit.value as Vector4).z >= 1;
+  }
+
   /** e: 0 it is not there yet … 2 it is the photograph. */
   show(e: number, px: number, py: number) {
     this.scene.visible = e > 0.12;

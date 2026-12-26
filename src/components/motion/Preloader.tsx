@@ -57,6 +57,7 @@ export function Preloader() {
   const fillRef = useRef<HTMLDivElement>(null);
   const enterRef = useRef<HTMLDivElement>(null);
   const enterFn = useRef<() => void>(() => {});
+  const dotRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -120,7 +121,6 @@ export function Preloader() {
           onComplete: () => {
             setUI({ preloader: false, leaving: false });
             unlockScroll("preloader");
-            ScrollTrigger.refresh();
             setDone(true);
           },
         })
@@ -143,6 +143,8 @@ export function Preloader() {
     const arm = () => {
       if (armed) return;
       armed = true;
+      // Everything is measured while nobody sees it, not in the middle of the first animation.
+      ScrollTrigger.refresh();
       const box = enterRef.current;
       // 1. counter outro: the number rises out of its mask and the progress line fades
       // 2. then the Enter button appears on its own
@@ -170,6 +172,18 @@ export function Preloader() {
       setDone(true);
     };
 
+    // The glass on the hero is blurred less and less while the hero gets smaller, and browsers make a shader for each stretch of
+    // that when it is first needed: 60 ms each, in the middle of scrolling. So a dot that nobody sees goes through all of them here.
+    let turn = 0;
+    const glass = () => {
+      const dot = dotRef.current;
+      if (!dot || shown < 5 || turn > 72) return;
+      if (turn++ % 4) return;
+      const blur = `blur(${(9.4 - turn * 0.045).toFixed(2)}px)`;
+      dot.style.setProperty("-webkit-backdrop-filter", blur);
+      dot.style.backdropFilter = blur;
+    };
+
     // The shown value never runs ahead of real progress or of the timed ramp.
     const tick = () => {
       if (killed || exiting) return;
@@ -178,6 +192,7 @@ export function Preloader() {
       const goal = Math.min(ramp.v, whole());
       shown = Math.min(goal, shown + Math.max(1.2, (goal - shown) * 0.12));
       render();
+      glass();
       if (shown >= 100) arm();
     };
     gsap.ticker.add(tick);
@@ -256,6 +271,7 @@ export function Preloader() {
         <div ref={lineRef} aria-hidden className="absolute inset-x-0 bottom-0 h-px bg-line">
           <div ref={fillRef} className="h-full w-full origin-left bg-accent" style={{ transform: "scaleX(0)" }} />
         </div>
+        <span ref={dotRef} aria-hidden className="pointer-events-none absolute left-0 top-0 size-1 rounded-lg" />
       </div>
     </div>
   );

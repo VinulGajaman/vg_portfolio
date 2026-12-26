@@ -99,6 +99,7 @@ export class Studio {
     const low = ctx.tier === "low";
     this.hall = hall(u, model, low, ctx.textures.rock_g);
     this.mirror = new Mirror(u, low, model.mesh, SHADE);
+    this.mirror.open(ctx.renderer);
     [u.tFlA.value, u.tFlB.value] = maps;
     this.lamps = model.lamps;
     // From the lamps with lenses to what they light.

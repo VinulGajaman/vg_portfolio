@@ -710,8 +710,12 @@ ${stage ? "stage(c,tr,d,T,j);" : ""}
       r.setRenderTarget(drive.mist);
       r.render(this.pilot.glow, this.camera);
     }
+    const melts = this.melt > 0 && this.was.width === this.whole.width && this.was.height === this.whole.height;
+    // Its smaller copies are made once, from the finished picture.
+    this.whole.texture.generateMipmaps = !melts;
     this.fs.draw(r, this.mJoin as never, this.whole);
-    if (this.melt > 0 && this.was.width === this.whole.width && this.was.height === this.whole.height) {
+    this.whole.texture.generateMipmaps = true;
+    if (melts) {
       this.mMelt.blendAlpha = this.melt * this.melt * (3 - 2 * this.melt);
       this.fs.draw(r, this.mMelt as never, this.whole);
     }

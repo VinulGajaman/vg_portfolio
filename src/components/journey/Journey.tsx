@@ -8,7 +8,7 @@ import { about, aboutMoon, ctaLabels, dropHint, driveHints, stackHint } from "@/
 import { skillGroups, stack } from "@/content/stack";
 import { expertise, expertiseRows } from "@/content/expertise";
 import { processSection, processSteps } from "@/content/process";
-import { projects, work } from "@/content/projects";
+import { featured, work } from "@/content/projects";
 import { experience, roles } from "@/content/experience";
 import { CINEMA, CLOSING, ENDING, FILM as STRIP, DRIVE, FLIGHT, LENGTH, named, OPENING, PAPER, PERIODS, ROAD, SEASONS, untale } from "@/three/script";
 import { AboutHint } from "./AboutHint";
@@ -193,9 +193,9 @@ export function Journey() {
             <span className="sr-only">: {calm(work.title.join(" "))}</span>
           </h2>
         </Beat>
-        {projects.map((p, i) => (
+        {featured.map((p, i) => (
           <Beat key={p.slug} {...reel(...named(i), ...named(i))} className="reel">
-            <div data-picture={(media[`work-${p.slug}-wide`] ?? media[`work-${p.slug}-cover`])?.src ?? ""}>
+            <div data-picture={media[`work-${p.slug}-wide`]?.src ?? ""}>
               <p className="reel-n type-ui">
                 <span className="text-ink">{p.index}</span>
                 <span className="text-white/75">{p.tags.join(" · ")}</span>

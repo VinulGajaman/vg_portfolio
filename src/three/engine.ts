@@ -258,6 +258,7 @@ export class Engine {
       s.chapter.update(q, step, this.time);
       s.chapter.camera.updateProjectionMatrix();
       s.chapter.camera.updateMatrixWorld();
+      if (s.chapter.covered && !(a && b)) continue;
       s.chapter.prerender?.();
       this.renderer.setRenderTarget(to(s));
       this.renderer.setClearColor(0, 1);
@@ -272,8 +273,8 @@ export class Engine {
     GRADE.uExposure.value = 1 + 0.32 * open;
     GRADE.uLift.value = 0.2 * open;
     GRADE.uFilm.value = open;
-    this.post.output(this.renderer, this.time, cut ? 1 : mix, b?.into ?? "fade", intro, to(a), to(b));
     const only = seen.size === 1 ? (a ?? b)!.chapter : null;
+    if (!only?.covered) this.post.output(this.renderer, this.time, cut ? 1 : mix, b?.into ?? "fade", intro, to(a), to(b));
     if (only?.overlay?.visible) {
       this.renderer.setRenderTarget(null);
       this.renderer.render(only.overlay, only.camera);
@@ -321,43 +322,70 @@ export class Engine {
     return this.dpr;
   }
 
+  /** Each place of a chapter that is to be seen behind the splash, with everything in it drawn, whether it is in the picture or not. */
+  private async tour(s: Slot, each: () => Promise<void>) {
+    const all = (s.chapter.parts ?? [s.chapter]).flatMap((c) => [c.scene, ...(c.also ?? [])]);
+    const culled: Object3D[] = [];
+    for (const scene of all)
+      scene.traverse((o) => {
+        if (o.frustumCulled) culled.push(o);
+        o.frustumCulled = false;
+      });
+    for (const p of s.chapter.shots ?? [0.3, 0.7]) {
+      s.chapter.enter?.(p);
+      s.chapter.update(p, 1 / 60, 0);
+      s.chapter.camera.updateProjectionMatrix();
+      s.chapter.camera.updateMatrixWorld();
+      await each();
+    }
+    s.chapter.leave?.();
+    culled.forEach((o) => (o.frustumCulled = true));
+  }
+
   /**
    * Compile every shader and upload every texture and buffer up front, so no chapter stutters on
    * its first frame. Shaders depend on the target they draw to, so this must use the real one.
+   * `order`: which chapter is drawn when, and what it waits for: those that are ready do not wait for the slowest shader.
    */
-  async warmup(rest: () => Promise<void>, drawn: () => void) {
+  async warmup(rest: () => Promise<void>, drawn: () => void, order: { slot: Slot; made: Promise<unknown> }[]) {
     const r = this.renderer;
     await this.post.ready(r);
-    for (const s of this.slots) {
+    // The second one is first needed on the way from the hero.
+    for (const t of [this.post.a, this.post.b, this.post.flat]) r.initRenderTarget(t);
+    for (const { slot: s, made } of order) {
+      await made;
       for (const c of s.chapter.parts ?? [s.chapter]) await this.prepare(c);
       await rest();
-      const all = (s.chapter.parts ?? [s.chapter]).map((c) => c.scene);
-      const culled: Object3D[] = [];
-      for (const scene of all)
-        scene.traverse((o) => {
-          if (o.frustumCulled) culled.push(o);
-          o.frustumCulled = false;
-        });
-      for (const p of s.chapter.shots ?? [0.3, 0.7]) {
-        s.chapter.enter?.(p);
-        s.chapter.update(p, 1 / 60, 0);
-        const { scene, camera } = s.chapter;
-        camera.updateProjectionMatrix();
-        camera.updateMatrixWorld();
+      await this.tour(s, async () => {
+        const { scene, camera, overlay } = s.chapter;
         s.chapter.prerender?.();
-        r.setRenderTarget(this.post.a);
+        r.setRenderTarget(s.chapter.flat ? this.post.flat : this.post.a);
         r.setClearColor(0, 1);
         r.clear();
         r.render(scene, camera);
+        if (overlay) {
+          const shown = overlay.visible;
+          overlay.visible = true;
+          r.setRenderTarget(null);
+          r.render(overlay, camera);
+          overlay.visible = shown;
+        }
         await rest();
-        // Never more than two seconds and a half of trying altogether.
-        if (this.tried < 2500) this.try(s);
-        await rest();
-      }
-      s.chapter.leave?.();
-      culled.forEach((o) => (o.frustumCulled = true));
+      });
       drawn();
     }
+    await rest();
+    // Only now, with nothing else to do, the machine shows how fast it is. Never more than two seconds and a half of trying altogether.
+    for (const s of this.slots) {
+      if (this.tried >= 2500) break;
+      await this.tour(s, async () => {
+        if (this.tried >= 2500) return;
+        this.try(s);
+        // It has waited for the graphics card by itself: only the page gets its turn.
+        await new Promise((ok) => setTimeout(ok, 0));
+      });
+    }
+    drawn();
     r.setClearColor(0, 0);
     for (const t of ["flood", "lens", "flip"] as const) this.post.output(r, 0, 0.5, t, true);
     r.setRenderTarget(null);
@@ -367,11 +395,12 @@ export class Engine {
   /** Shaders are made by the graphics driver beside everything else; nothing waits for them here. */
   async prepare(c: Chapter) {
     const r = this.renderer;
-    r.setRenderTarget(this.post.a);
+    const target = c.flat ? this.post.flat : this.post.a;
+    r.setRenderTarget(target);
     const main = r.compileAsync(c.scene, c.camera);
     const extra = c.passes && Fullscreen.ready(r, c.passes);
     r.setRenderTarget(null);
-    r.setRenderTarget(this.post.a);
+    r.setRenderTarget(target);
     const more = (c.also ?? []).map((s) => r.compileAsync(s, c.camera));
     r.setRenderTarget(null);
     await Promise.all([main, extra, ...more, c.overlay && r.compileAsync(c.overlay, c.camera)]);

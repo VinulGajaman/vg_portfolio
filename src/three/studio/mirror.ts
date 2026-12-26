@@ -53,6 +53,14 @@ export class Mirror {
     this.shades.add(o);
   }
 
+  /** Empty and lit everywhere: scenes before the studio know the lamp's shadow too, and must not find nothing there. */
+  open(r: WebGLRenderer) {
+    if (!this.depth) return;
+    r.setRenderTarget(this.depth);
+    r.clear();
+    r.setRenderTarget(null);
+  }
+
   /** at, to: where the lamp hangs and shines, in the studio. */
   shade(r: WebGLRenderer, at: Vector3, to: Vector3) {
     if (!this.depth) return;

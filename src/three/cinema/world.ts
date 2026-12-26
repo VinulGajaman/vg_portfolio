@@ -257,7 +257,7 @@ export function world(u: U, low: boolean, skip = -1) {
       float top=H-q.y, torn=smoothstep(.60,.86,h+wild*.10)*(.03+.97*wild); float fo=clamp(torn+smoothstep(1.3*k,0.,top+(h-.5)*1.5*k)*.75+exp(-(q.y+uWP[i].y)/k*1.25)*(.45+.7*h)+lip*.85*(.35+.9*h),0.,1.);
       float fall1=vn(vec2(Q.x*3.1,sqrt(max(H/k+.8-Q.y,0.))*2.2-uFlow*1.2)); vec3 c=im*L*(.74+.55*h*(.5+.5*wild)+.22*(fall1-.5));
       // The sheet itself glows with the light that is thrown about in it, most of all beside the picture.
-      vec2 eo=max(abs(onpic(q,k)-.5)-.47,0.)*vec2(2.*uPic.x,2.*uPic.y)*k; float in1=far1*exp(-length(eo)*3./k); c+=pic(uWP[i].w,clamp(uv,.06,.94),6.,.01)*L*(.10+.42*h)*exp(-length(eo)*.42/k)*(1.-min(dot(im,vec3(.6)),1.));
+      vec2 eo=max(abs(onpic(q,k)-.5)-.47,0.)*vec2(2.*uPic.x,2.*uPic.y)*k; float in1=max(far1,calm*.88)*exp(-length(eo)*3./k); /* What is dark in the picture is dark in the water too: the picture is seen whole. */ c+=pic(uWP[i].w,clamp(uv,.06,.94),6.,.01)*L*(.10+.42*h)*exp(-length(eo)*.42/k)*(1.-min(dot(im,vec3(.6)),1.));
       float cs=clamp(dot(-V,N),0.,1.), F=.02+.98*pow(1.-cs,5.); vec3 thru=normalize(V-N*.16); vec3 b=scene(vP,thru,.16+.10*wild,i); c+=b*(.34+.55*(1.-smoothstep(0.,.2,min(dot(im,vec3(.33))*3.,1.))))*(1.-F)*(1.-fo*.7)*(1.-.75*in1);
       vec3 Rf=reflect(V,N); vec3 rf=heaven(vec3(Rf.x,abs(Rf.y),Rf.z)); vec4 o=walls(vP,Rf,.05,i); rf=mix(rf,o.rgb,o.a); c+=rf*F*1.2; vec3 lx=normalize(vec3(0.,${f(DECK + 0.6)},0.)-vP); c+=vec3(1.,.74,.52)*pow(max(dot(Rf,lx),0.),60.)*.35*uHead*wild;
       vec3 white=mean*(1.1+.5*h)+im*L*.35+heaven(vec3(0.,1.,0.))*2.2+haze(V)*.55+vec3(1.,.72,.50)*.05*uHead; c=mix(c,white*(.55+.6*h),fo*.88);

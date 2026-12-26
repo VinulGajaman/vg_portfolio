@@ -189,7 +189,7 @@ export class Paper implements Chapter {
     depth.minFilter = depth.magFilter = LinearFilter;
     this.shadow = new WebGLRenderTarget(side, side, { depthTexture: depth });
     ctx.renderer.initRenderTarget(this.shadow);
-    const rt = (samples: number, depthBuffer: boolean) => new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples, depthBuffer, minFilter: LinearFilter, magFilter: LinearFilter });
+    const rt = (samples: number, depthBuffer: boolean) => new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples, depthBuffer, resolveDepthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
     this.shot = rt(low ? 2 : 4, true);
     this.soft = rt(0, false);
     this.rays = rt(0, false);

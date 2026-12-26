@@ -1,20 +1,18 @@
 "use client";
 
 /**
- * Background music (`/media/bg-music.mp3`) + an animated sound toggle.
- *   - One shared <audio> for the whole site (module singleton), looping, volume faded in to 0.35.
- *   - Autoplay: tries on load; browsers usually block sound until the visitor interacts, so it
- *     also starts on the first click / tap / key press anywhere (unless the visitor turned it off).
+ * The switch for the music (`lib/music.ts` plays and mixes it).
+ *   - One music for the whole site (module singleton).
+ *   - Browsers block sound until the visitor interacts, so it starts with the splash "Enter", or with the
+ *     first click / tap / key press anywhere (unless the visitor turned it off).
  *   - The choice is remembered (localStorage "vg-sound": "on" | "off").
  *   - Pauses while the tab is hidden, resumes when visible again.
- *   - The toggle only renders once the file is known to exist (it hides itself if the mp3 is missing).
+ *   - The toggle only renders once the file is known to exist.
  * Toggle: four bars that dance while playing and settle to a flat line when muted.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
-
-const SRC = "/media/bg-music.mp3";
-const VOLUME = 0.35;
+import { halt, load, start, stop } from "@/lib/music";
 
 type State = { ready: boolean; playing: boolean };
 let state: State = { ready: false, playing: false };
@@ -24,8 +22,6 @@ const emit = (next: Partial<State>) => {
   subs.forEach((f) => f());
 };
 
-let audio: HTMLAudioElement | null = null;
-let fadeRaf = 0;
 let wantOn = true; // the visitor's choice
 let booted = false;
 
@@ -46,88 +42,23 @@ const pref = {
   },
 };
 
-// iOS Safari ignores `audio.volume`, so volume goes through a Web Audio gain node when available.
-let actx: AudioContext | null = null;
-let gain: GainNode | null = null;
-function ensureGraph() {
-  if (!audio || gain) return;
-  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return;
-  try {
-    actx = new Ctx();
-    const srcNode = actx.createMediaElementSource(audio);
-    gain = actx.createGain();
-    gain.gain.value = 0;
-    srcNode.connect(gain).connect(actx.destination);
-    audio.volume = 1;
-  } catch {
-    actx = null;
-    gain = null;
-  }
-}
-const getVol = () => (gain ? gain.gain.value : (audio?.volume ?? 0));
-const setVol = (v: number) => {
-  const x = Math.min(1, Math.max(0, v));
-  if (gain) gain.gain.value = x;
-  else if (audio) audio.volume = x;
-};
-
-function fadeTo(target: number, ms: number, done?: () => void) {
-  if (!audio) return;
-  cancelAnimationFrame(fadeRaf);
-  const from = getVol();
-  const start = performance.now();
-  const tick = (now: number) => {
-    const t = Math.min(1, (now - start) / ms);
-    setVol(from + (target - from) * t);
-    if (t < 1) fadeRaf = requestAnimationFrame(tick);
-    else done?.();
-  };
-  fadeRaf = requestAnimationFrame(tick);
-}
-
 function play() {
-  if (!audio) return;
-  // Must run inside the user's gesture: iOS only starts audio (and the AudioContext) from one.
-  // Do not wait for "canplaythrough": iOS never preloads audio, so it would never fire.
-  ensureGraph();
-  void actx?.resume();
-  if (audio.paused) setVol(0);
-  audio
-    .play()
-    .then(() => {
-      emit({ ready: true, playing: true });
-      fadeTo(VOLUME, 1500);
-    })
-    .catch(() => {
+  start().then(
+    () => emit({ ready: true, playing: true }),
+    () => {
       /* blocked until the first interaction; the unlock listeners retry */
-    });
-}
-
-function pause(remember: boolean) {
-  if (!audio) return;
-  if (remember) wantOn = false;
-  emit({ playing: false });
-  fadeTo(0, 500, () => audio?.pause());
+    },
+  );
 }
 
 function boot() {
   if (booted || typeof window === "undefined") return;
   booted = true;
   wantOn = pref.get() !== "off";
-  audio = new Audio();
-  audio.loop = true;
-  // The whole file (2.7 MB) would get in the way of the page itself; it streams once it plays.
-  audio.preload = "metadata";
-  audio.volume = 0;
-  // Once the file is known to be there, show the toggle. Playback itself waits for a user
-  // gesture (browsers block audible autoplay), so the AudioContext is only created inside one.
-  audio.addEventListener("loadedmetadata", () => {
-    if (state.ready) return;
-    emit({ ready: true }); // the first click / tap (or the splash Enter) starts it
-  });
-  audio.addEventListener("error", () => emit({ ready: false }));
-  audio.src = SRC;
+  load(
+    () => emit({ ready: true }),
+    () => emit({ ready: false }),
+  );
 
   // First interaction unlocks audio in every browser.
   const unlock = () => {
@@ -143,12 +74,9 @@ function boot() {
   window.addEventListener("touchend", unlock);
 
   document.addEventListener("visibilitychange", () => {
-    if (!audio || !wantOn) return;
-    if (document.hidden) audio.pause();
-    else if (state.playing) {
-      void actx?.resume();
-      audio.play().catch(() => {});
-    }
+    if (!wantOn || !state.playing) return;
+    if (document.hidden) halt();
+    else start().catch(() => {});
   });
 }
 
@@ -160,7 +88,9 @@ export function startMusic() {
 
 function toggle() {
   if (state.playing) {
-    pause(true);
+    wantOn = false;
+    emit({ playing: false });
+    stop();
     pref.set("off");
   } else {
     wantOn = true;

@@ -28,6 +28,9 @@ import { wide } from "./drive";
 /** The sun in the air: beams between the branches. For the pass that reckons the damp air. */
 export const airy = (low: boolean) => `${YEAR} vec3 airy(vec3 d,float T,float j){ if(uAloft<.01) return vec3(0.); vec3 e=uEye-uFoot; float M=min(T,46.), s=0., mu=max(dot(d,uS),0.); const int S=${low ? 7 : 14}; for(int i=0;i<S;i++){ vec4 q=uShM*vec4(e+d*(float(i)+j)/float(S)*M,1.); q.xyz=q.xyz*.5+.5; s+=q.x<.002||q.y<.002||q.x>.998||q.y>.998?1.:step(q.z-.001,texture2D(tSh,q.xy).r); } return uSunL*uAloft*s/float(S)*M*(.0002+.0008*pow(mu,3.)+.0012*pow(mu,16.)); }`;
 
+/** So much of the clouds must be there before they are drawn and shown. */
+const THICK = 0.01;
+
 /** Of each word in the clouds: when the lens is where it is looked at from, how wide it stands in the picture, where (−1 … 1), how far it opens for the trunk; and the same on narrow screens. */
 type Mark = { word: string; at: number; far: number; at1: [number, number, number, number]; at2: [number, number, number, number] };
 const MARKS: Mark[] = [
@@ -227,7 +230,8 @@ export class Seasons implements Chapter, Pilot {
     else if (aloft < 0.999 && mat.blending === NoBlending) mat.blending = this.over;
     u.uThick.value = ss(0.6, 1.8, t);
     u.uMoat.value = lerp(170, 27, ss(0.55, 1.85, t)) - 19 * ss(5.2, 7.2, t) * (1 - ss(9.6, 11.2, t));
-    for (const o of this.clouds.meshes) o.visible = t > 0.62;
+    // Not before they are drawn (see before()): until then their picture holds something old.
+    for (const o of this.clouds.meshes) o.visible = (u.uThick.value as number) > THICK;
     this.flakes.visible = t > 1.2;
     this.lamps.visible = t > 1.2;
     this.twig.visible = t > 2.2 && t < 8.95;
@@ -380,7 +384,7 @@ export class Seasons implements Chapter, Pilot {
       r.render(this.shades, sun);
     }
     this.end?.before(r, this.cinema.also[0], this.clouds, [...this.clouds.meshes, this.flakes, this.meadow[1], ...this.cinema.floor], w, h);
-    if ((u.uThick.value as number) > 0.01) this.clouds.pass(r, w, h);
+    if ((u.uThick.value as number) > THICK) this.clouds.pass(r, w, h);
   }
 
   dispose() {

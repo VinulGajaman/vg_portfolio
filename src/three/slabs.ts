@@ -37,7 +37,7 @@ vec4 slabs(vec3 r,vec2 p,float sg){
 const QUAD = "in vec3 position; void main(){ gl_Position=vec4(position.xy,0.,1.); }";
 
 /** Cuts one group: heading and names in clean type, then the distance to the edge of the letters, all on the graphics card. */
-export function inscribe(r: WebGLRenderer, { label, items }: SkillSet, into: WebGLRenderTarget, grid = false) {
+export function inscribe(r: WebGLRenderer, { label, items }: SkillSet, into: WebGLRenderTarget, grid = false, middle = false) {
   const S = 2048;
   const M = S / WIDE;
   const c = document.createElement("canvas");
@@ -48,13 +48,16 @@ export function inscribe(r: WebGLRenderer, { label, items }: SkillSet, into: Web
   x.fillStyle = "#fff";
   x.textBaseline = "alphabetic";
   const font = (m: number, w = 600) => (x.font = `${w} ${m * M}px ${displayFont()}`);
-  const [left, wide] = [0.55, WIDE - 1.1];
+  let left = 0.55;
+  const wide = WIDE - 1.1;
   font(1);
   // Long names go on over a second line, a little closer to the first.
   const rows = items.map((t) => t.split(" ").reduce<string[]>((r, w) => (r.length && (r[r.length - 1] + " " + w).length <= 21 ? [...r.slice(0, -1), r[r.length - 1] + " " + w] : [...r, w]), []));
   const widest = Math.max(...rows.flat().map((t) => x.measureText(t).width)) / M;
   const lines = rows.reduce((n, r) => n + 1.27 + (r.length - 1) * 1.02, 0);
   const size = Math.min(0.74, wide / widest, (WIDE - 1.7) / lines);
+  // `middle`: the block as a whole stands in the middle of the page.
+  if (middle) left = (WIDE - widest * size) / 2;
   // Letters start on the same line, whatever air their shapes carry.
   const put = (t: string, m: number, y: number) => {
     font(m);

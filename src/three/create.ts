@@ -12,7 +12,7 @@ import { aboutScene } from "./about-scene";
 import { loadGiant } from "./chapters/giant";
 import { Tale } from "./chapters/tale";
 import { Liquid } from "./liquid";
-import { BlackDrop } from "./chapters/blackdrop";
+import { Lava } from "./chapters/lava";
 import { Drive } from "./chapters/drive";
 import { Paper } from "./chapters/paper";
 import { loadCar } from "./drive/car";
@@ -126,13 +126,13 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
     await quiet();
     await engine.settle();
   };
-  // The black drop takes the graphics driver longest by far: it starts first, beside the downloads.
+  // The ball of lava takes long to make: it starts first, beside the downloads.
   await breathe();
   const ocean = new Ocean(tier === "low");
   await breathe();
   const liquid = new Liquid(ocean);
   await breathe();
-  const drop = new BlackDrop(ctx, ocean, liquid, skillGroups, about !== "shoal");
+  const drop = await Lava.make(ctx, ocean, liquid, skillGroups, about !== "shoal", breathe);
   await breathe();
   // Every scene goes to the driver as soon as it is built: it makes several at the same time.
   const making: Promise<void>[] = [];
@@ -269,7 +269,7 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   await breathe();
   const [ofDrop, ofMoon, ofGiant, ofBoard, ofDrive, ofCinema, ofRise, ofLast] = making;
   const [about2, stack2, expertise2, process2, work2, experience2, contact2] = engine.slots;
-  // The black drop takes the longest: its chapter comes last.
+  // The Tech Stack takes the longest: its chapter comes last.
   await engine.warmup(breathe, () => count("drawn", engine.slots.length + 1), [
     { slot: about2, made: ofMoon },
     { slot: expertise2, made: Promise.all([ofGiant, ofBoard]) },

@@ -198,7 +198,7 @@ html.js:not(.no-preloader) .preloader {
   display: block;
 }
 
-/* The drop takes the place of the arrow and of all the browser's other signs. */
+/* The point of light takes the place of the arrow and of all the browser's other signs. */
 html.has-cursor,
 html.has-cursor * {
   cursor: none !important;
@@ -2092,7 +2092,7 @@ html.paper [style*="difference"] {
     text-align: right;
   }
 }
-/* First the drop, then the stones: their hints share one place and fade into each other. */
+/* First the burning ball, then the stones: their hints share one place and fade into each other. */
 .stack-hint {
   display: grid;
 }

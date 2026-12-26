@@ -180,10 +180,10 @@ export const aboutMoon = {
   cv: "Read my CV",
 } as const;
 
-/** What the visitor can do in the Tech Stack: with the beating heart, then with the stones. */
+/** What the visitor can do in the Tech Stack: with the burning ball, then with the stones of the giant. */
 export const dropHint = {
-  mouse: "Come close and the heart beats faster. Drag to turn it, hold to make it race.",
-  touch: "Touch it and the heart beats faster. Swipe to turn it, hold to make it race.",
+  mouse: "Come close and the stone begins to glow. Drag to turn it, hold to feed the fire.",
+  touch: "Touch it and the stone begins to glow. Swipe to turn it, hold to feed the fire.",
 } as const;
 
 /** The night drive: round the car, and at the wheel. */

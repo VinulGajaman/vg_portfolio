@@ -46,7 +46,7 @@ export const lengthen = (screens: number, id: "expertise" | "process" | "work" |
   SCREENS[id] = LENGTH[id] = screens;
 };
 
-/** The Tech Stack is told by the black drop first, then by the stone giant: screens that belong to the drop, with the first one. */
+/** The Tech Stack is told by the ball of lava first, then by the stone giant: screens that belong to the drop, with the first one. */
 export const DROP_PART = 9.4;
 
 const pace = (id: string) => {

@@ -1,6 +1,6 @@
 /**
- * The whole Tech Stack in one shot: the black drop tells five groups, flies on ahead and goes under, and out of its wave
- * rises the stone giant with four stones. Only one of them is ever simulated and drawn. They meet where the picture of
+ * The whole Tech Stack in one shot: the ball over the sea sets to stone round its fire and tells five groups, bursts and
+ * falls into the sea, and out of the same water rises the stone giant with four stones. Only one of them is ever simulated and drawn. They meet where the picture of
  * both is the same: the open sea, seen level.
  */
 import { PULSE } from "../liquid";
@@ -9,8 +9,8 @@ import { DROP_PART, fromStory, LENGTH, SCREENS, toStory } from "../script";
 import type { Ocean } from "../ocean";
 import type { Chapter, Ctx } from "../types";
 import { damp, ss } from "../util";
-import { BlackDrop, LAST } from "./blackdrop";
 import { Giant, type GiantModel } from "./giant";
+import { LAST, type Lava } from "./lava";
 
 /** Groups that the giant tells. */
 export const CARVED = [5, 6, 7, 8];
@@ -21,23 +21,23 @@ const giantAt = (x: number) => (x < LENGTH.stack ? ((x - DROP_PART) / (LENGTH.st
 
 export class Tale implements Chapter {
   readonly fov = 38;
-  readonly drop: BlackDrop;
+  readonly drop: Lava;
   readonly giant: Giant;
   readonly parts: Chapter[];
-  /** The ball, the veins, the names on the drops, the open heart, the ring, and the giant close by. */
-  readonly shots = [1.9, 2.8, 4.0, 5.0, 6.8, 10.5, 12.4].map((x) => toStory("stack", x / (LENGTH.stack + 1)));
+  /** The ball as it sets, the words in its crust, the moons, the names in the steam, the burst, what falls, and the giant close by. */
+  readonly shots = [0.5, 1.9, 3.7, 4.9, 7.4, 8.3, 10.5, 12.4].map((x) => toStory("stack", x / (LENGTH.stack + 1)));
   /** Screens scrolled, followed softly; and which part is on. */
   at = 0;
   on: "drop" | "giant" = "drop";
   private fresh = true;
 
-  constructor(ctx: Ctx, ocean: Ocean, drop: BlackDrop, model: GiantModel, groups: SkillSet[]) {
+  constructor(ctx: Ctx, ocean: Ocean, drop: Lava, model: GiantModel, groups: SkillSet[]) {
     this.drop = drop;
     this.giant = new Giant(ctx, ocean, model, CARVED.map((i) => groups[i]));
     this.parts = [this.drop, this.giant];
   }
 
-  private get now(): BlackDrop | Giant {
+  private get now(): Lava | Giant {
     return this.on === "drop" ? this.drop : this.giant;
   }
   get scene() {
@@ -45,13 +45,6 @@ export class Tale implements Chapter {
   }
   get live() {
     return this.now;
-  }
-  get flat() {
-    return this.on === "drop";
-  }
-  /** The sharp names of the drop. */
-  get overlay() {
-    return this.on === "drop" ? this.drop.overlay : undefined;
   }
   get camera() {
     return this.now.camera;

@@ -319,7 +319,7 @@ Each item names its portvio baseline, so a reviewer can see it extends the exist
 | U10 | **Horizontal pinned impact rail** with count-ups | No horizontal section | `<HorizontalRail>` §3.8 |
 | U11 | **Scroll-scrubbed image zooms** (contact background, case-study banners) | Parallax only | `<ScrollZoom>` |
 | U12 | **Slanted clip-path entry on Contact**, echoing the hero curtain | Hard edge | §3.11 |
-| U13 | **Context cursor:** a drop of black liquid that changes its shape ("View", "Open", "Copy") | Dot only | `<Cursor>` |
+| U13 | **Context cursor:** a point of light that changes its shape ("View", "Open", "Copy") | Dot only | `<Cursor>` |
 | U14 | **Magnetic buttons** (primary CTAs, Menu trigger, round icon buttons) | None | `<Magnetic>` |
 | U15 | **Page transitions:** orange then dark slanted panels with the route title | Instant swap | `<PageTransition>` |
 | U16 | **Compact floating Menu pill** after the hero | Absolute nav only (scrolls away) | §3.1 |
@@ -677,19 +677,19 @@ See §3.2 and §3.3.
 
 #### `<Cursor>` (U13)
 
-A drop of the black liquid of the Tech Stack with an ember in it, drawn by three.js on a small canvas of its own (`src/three/cursor.ts`, 176pt). Its middle is exactly where the pointer is; only its tail is late. The native arrow is hidden only while the drop is there: it comes back if the machine draws too slowly for a pointer or the graphics driver takes the drop away. z 95. It is made after everything else has been loaded. Fine pointers only; off under reduced motion; hidden during page transitions.
+A point of light, white-hot in the middle with the ember of the site round it, drawn by three.js on a small canvas of its own (`src/three/cursor.ts`, 232pt). When it moves it draws a fine line of light behind itself, as a lamp does in a long exposure. Its middle is exactly where the pointer is; only the line is late. A breath of shade round it keeps it visible on white. The native arrow is hidden only while the point is there: it comes back if the machine draws too slowly for a pointer or the graphics driver takes the canvas away. z 95. It is made after everything else has been loaded. Fine pointers only; off under reduced motion; hidden during page transitions.
 
 | State | Shape | Where |
 | --- | --- | --- |
-| `default` | Drop with a tail when it moves fast | Everywhere |
-| `link` | Opens into a ring with a point of light | Any `a` or `button`, and links that lie in the 3D world |
-| `turn` | Two small drops circle round it, closer while held | What can be turned (the ball of the Tech Stack) |
-| `slide` | Two small drops pull left and right | What can be drawn sideways (the last row of the Work) |
-| `write` | A thin line of light | Text fields |
-| `open` / `copy` | Dark disc with a word ("Copy" → "Copied") | `data-cursor` |
-| `view` / `play` | Large dark disc with a word | `data-cursor` |
+| `default` | The point, with its line of light when it moves | Everywhere |
+| `link` | A thin ring of light opens round it, light runs along it | Any `a` or `button`, and links that lie in the 3D world |
+| `turn` | The ring parts into two arcs that circle, faster while held | What can be turned (the ball of the Tech Stack) |
+| `slide` | Two arcs pull left and right | What can be drawn sideways (the last row of the Work) |
+| `write` | A thin upright line of light | Text fields |
+| `open` / `copy` | A ring round a word ("Copy" → "Copied") | `data-cursor` |
+| `view` / `play` | A large ring round a word | `data-cursor` |
 
-A press squeezes it and sends out a wave. Never a hand. The 3D world tells through `Chapter.grip()` what the hand can do.
+A press makes it hotter and sends out a ring. Never a hand. The 3D world tells through `Chapter.grip()` what the hand can do.
 
 #### `<Preloader>` (U1)
 

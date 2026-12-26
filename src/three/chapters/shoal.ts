@@ -188,7 +188,7 @@ export class Shoal implements Chapter {
     const bv = "varying vec3 vd; uniform mat4 uInv,uCam; void main(){ vec4 q=uInv*vec4(position.xy,1.,1.); vd=(uCam*vec4(q.xyz/q.w,0.)).xyz; gl_Position=vec4(position.xy,1.,1.); }";
     this.back = new Mesh(tri, new ShaderMaterial({
       depthTest: false, depthWrite: false, side: DoubleSide, uniforms: u, vertexShader: bv,
-      fragmentShader: `varying vec3 vd; uniform sampler2D tVol; uniform vec2 uRes; uniform mat4 uCam,uProj; uniform float uPx; ${NOISE}${SEA}${SKY}${liquid ? LIQUID(low, "rest") + air(low) + VIEW : air(low)}
+      fragmentShader: `varying vec3 vd; uniform sampler2D tVol; uniform vec2 uRes; uniform mat4 uCam,uProj; uniform float uPx; ${NOISE}${SEA}${SKY}${liquid ? LIQUID(low) + air(low) + VIEW : air(low)}
       vec4 surf(vec2 p,float d,float h){ float k=uPx*23.; float l=clamp(.25*log2(d*k+1.)+.75*log2(d*d/h*k+1.),0.,7.); return textureLod(tW,p/${f(TILE)},l)+textureLod(tW,(p.yx*vec2(1.,-1.)+uTime*.2)/${f(TILE * 0.37)},l+.6)*vec4(.55,.55,0.,0.); }
       void main(){
         vec3 d=normalize(vd); float wet=wetness(d); vec3 c=vec3(0.);
@@ -199,7 +199,7 @@ export class Shoal implements Chapter {
             vec3 r=reflect(d,n); r.y=-abs(r.y); vec3 q=vec3(p.x,0.,p.y); vec3 low=murk(r,-1.)*1.3; vec3 rr=normalize(vec3(r.x,r.y*mix(.22,1.,smoothstep(.4,4.,-e.y)),r.z)); vec4 k=uProj*vec4(transpose(mat3(uCam))*rr,1.); vec2 ku=k.xy/k.w*.5+.5; if(k.w>0.) low=mix(low,texture2D(tVol,clamp(ku,.01,.99)).rgb*1.12+uSunC*vec3(.05,.017,.004)*pow(max(dot(d,uL),0.),2.)*(1.-smoothstep(.4,4.,-e.y))*(.5+s.x*2.),smoothstep(-.25,.02,ku.y));
             // The shoal in the mirror of the surface.
             vec3 o=q-uBall.xyz; float b=dot(o,r), h=b*b-dot(o,o)+uBall.w*uBall.w; if(h>0.&&b<0.) low=mix(low,murk(d,-3.)*.35+vec3(.030,.017,.010)*(.4+vn(p*7.+uTime)),(1.-exp(-uPack*2.*sqrt(h)))*.8);
-            vec3 up=vec3(0.); float F=1.; if(dot(T,T)>.1){ float ct=max(T.y,0.); float rs=(1.333*ci-ct)/(1.333*ci+ct), rp=(ci-1.333*ct)/(ci+1.333*ct); F=clamp(.5*(rs*rs+rp*rp),0.,1.); T.y=max(T.y,.0); up=min(sky(normalize(T))+disc(normalize(T)),vec3(3.))*.22*(1.-.35*uTall);${liquid ? " vec3 bo=q-uC; float bb=dot(bo,normalize(T)); up*=mix(.12,1.,max(step(0.,bb),smoothstep(-.3,.5,sqrt(max(dot(bo,bo)-bb*bb,0.))-uForm.y)));" : ""} }
+            vec3 up=vec3(0.); float F=1.; if(dot(T,T)>.1){ float ct=max(T.y,0.); float rs=(1.333*ci-ct)/(1.333*ci+ct), rp=(ci-1.333*ct)/(ci+1.333*ct); F=clamp(.5*(rs*rs+rp*rp),0.,1.); T.y=max(T.y,.0); up=min(sky(normalize(T))+disc(normalize(T)),vec3(3.))*.22*(1.-.35*uTall);${liquid ? " vec3 bo=q-uC; float bb=dot(bo,normalize(T)); up*=mix(.12,1.,max(step(0.,bb),smoothstep(-.3,.5,sqrt(max(dot(bo,bo)-bb*bb,0.))-uForm.x)));" : ""} }
             a+=mix(up*1.15,low,F)*ext(t)*exp(-t*.012);
           }
           c=a*wet;
@@ -318,8 +318,6 @@ export class Shoal implements Chapter {
       // Its shadow falls into the water only on the way up.
       this.liquid.step(dt, this.ctx.portrait);
       this.liquid.s.uShK.value = ss(0.6, 0.76, p);
-      this.liquid.s.uMag.value.x = this.liquid.s.uAll.value.x = this.liquid.s.uText.value.y = 0;
-      this.liquid.gait();
     }
     this.hunt(dt);
     this.cruise(p, dt);

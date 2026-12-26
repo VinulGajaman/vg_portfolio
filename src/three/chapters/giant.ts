@@ -369,7 +369,7 @@ export class Giant implements Chapter {
         c=mix(c,vec3(.105,.082,.072)*occ+KEYC*key*.030+sun*(.05+.60*pow(max(dot(V,uS),0.),4.))*open*.5,run*.34);
         // Its breath fans the fire inside.
         float vein=exp(-pow(vK.x/.20,2.))*smoothstep(.35,.7,vn(vL.xy*.23+vL.z*.2)); c+=vec3(1.,.20,.022)*vein*uHeat*(1.1+.5*sin(uTime*5.+vL.y*.8));
-        // The heart it swallowed: with every beat its fire climbs through the cracks from below.
+        // The fire that fell into the sea is in it now: with every beat it climbs through the cracks from below.
         if(uHeart.y>.002){ float climb=length(vec3(vL.x*.8,vL.y+34.,vL.z)), go=beat(uHeart.x-climb*.0052), open2=smoothstep(.30,.62,vn(vL.xy*.115+vL.z*.09)); c+=(vec3(1.,.165,.014)*(exp(-pow(vK.x/.62,2.))*.20+exp(-pow(vK.x/.17,2.))*1.25)+vec3(1.,.36,.085)*exp(-pow(vK.x/.08,2.))*.8)*open2*(.16+go)*uHeart.y; }
         gl_FragColor=vec4(max(veiled(haze(c,V,dist),tNear),0.),1.); }`,
     }));

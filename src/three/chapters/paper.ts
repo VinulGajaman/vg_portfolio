@@ -22,12 +22,12 @@ import { Waves, float } from "../paper/waves";
 import { Clouds } from "../paper/clouds";
 import { Flock } from "../paper/flock";
 import { GLOW, Lamps } from "../paper/lamps";
+import { crossing, taken } from "../paper/crossing";
 import { NOISE } from "../glsl";
 import { Fullscreen } from "../post";
 import { LENGTH } from "../script";
 import type { Chapter, Ctx } from "../types";
 import { clamp, damp, lerp, rng, ss } from "../util";
-import { lastView } from "../last-view";
 import { CORE, VOID } from "./giant";
 import type { Tale } from "./tale";
 
@@ -93,9 +93,8 @@ const WIDE = 0.98;
 /** When the lens goes through the hole, as a share of the fall. */
 const HOLE = 0.085;
 
-/** Where the five lanterns wait, and how the next scene is turned to face the spiral. */
+/** This place lies high over the car of the next scene. */
 export const HOME = new Vector3(0, 57.5, -992);
-const FACE = 0.7;
 /** The titles: words in every line, and when each is there. */
 const WORDS = [[1, 1, 2], [2, 1, 1], [1, 1], [1, 1], [3, 1], [2, 2]];
 const TIMES = [[2.85, 4.56], [4.56, 5.8], [6.15, 7.75], [7.75, 8.82], [9.15, 10.45], [10.6, 11.9]];
@@ -110,7 +109,7 @@ const by = (keys: number[][], s: number) => {
   while (i < keys.length - 2 && s >= keys[i + 1][0]) i++;
   return lerp(keys[i][1], keys[i + 1][1], ss(keys[i][0], keys[i + 1][0], s));
 };
-const LENS = [[4.6, 46], [5.6, 60], [6.0, 60], [6.6, 46], [7.5, 46], [8.0, 58], [9.0, 62], [10.3, 62], [11.0, 50], [11.6, 46], [12, 36]];
+const LENS = [[4.6, 46], [5.6, 60], [6.0, 60], [6.6, 46], [7.5, 46], [8.0, 58], [9.0, 62], [10.3, 62], [11.0, 50], [11.6, 50]];
 const FOCUS = [[4.6, 60], [5.4, 40], [6.0, 30], [6.5, 26], [7.4, 26], [8.0, 34], [9.2, 15], [10.3, 15], [10.9, 34], [11.6, 30], [12, 18]];
 
 type U = Record<string, IUniform>;
@@ -119,7 +118,7 @@ export class Paper implements Chapter {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(38, 1, 0.05, 2400);
   readonly fov = 38;
-  readonly shots = [0.25, 0.8, 1.4, 2.4, 3.8, 5.2, 5.9, 6.9, 8.1, 9.5, 10.1, 11.1, 11.8, 12.5].map((s) => s / 13);
+  readonly shots = [0.25, 0.8, 1.4, 2.4, 3.8, 5.2, 5.9, 6.9, 8.1, 9.5, 10.1, 11.1, 11.8, 12.1].map((s) => s / 13);
   /** What is really there; `scene` only shows the finished picture of it. */
   readonly also: Scene[];
   private world = new Scene();
@@ -142,7 +141,8 @@ export class Paper implements Chapter {
   private sign: Mesh<PlaneGeometry, ShaderMaterial>;
   private flakes: Mesh;
   private casters: { mesh: Mesh; own: Material; cast: Material }[] = [];
-  private at = 0;
+  /** Screens told. */
+  at = 0;
   private fresh = true;
   private held = false;
   private crush = 0;
@@ -320,7 +320,7 @@ export class Paper implements Chapter {
     this.clouds = new Clouds(u, low);
     this.flock = new Flock(u, low);
     this.lamps = new Lamps(u, low);
-    [this.book.mesh, this.waves.mesh, this.clouds.mesh, this.flock.mesh, this.flock.strip, this.lamps.mesh, this.lamps.five].forEach((m) => add(m));
+    [this.book.mesh, this.waves.mesh, this.clouds.mesh, this.flock.mesh, this.flock.strip, this.lamps.mesh].forEach((m) => add(m));
     this.heroU = { ...u, uForm: { value: new Vector3() }, uBeat: { value: 0 } };
     this.hero = add(new Mesh(sheet(), new ShaderMaterial({
       uniforms: this.heroU, side: DoubleSide, blending: NoBlending,
@@ -465,6 +465,15 @@ export class Paper implements Chapter {
   enter() {
     this.fresh = true;
   }
+  /** The next scene goes on where this one ends, and not before: with a lens that is always on its way the smallest leap would be seen. */
+  finished(way: 1 | -1) {
+    return way < 0 || this.at >= LENGTH.expertise || this.at < LENGTH.expertise - 2.5;
+  }
+  /** The next scene has it for as long as it is still there, and says how far it is. */
+  show(s: number, dt: number, time: number) {
+    this.at = s;
+    this.tell(dt, time, this.fresh);
+  }
   /** Its sun, night and air, for the scene that goes on from here. */
   get light() {
     return this.u;
@@ -488,16 +497,22 @@ export class Paper implements Chapter {
   }
 
   update(goal: number, dt: number, time: number) {
+    const { tale } = this;
+    const END = LENGTH.expertise;
+    const first = this.fresh;
+    goal *= END + 1;
+    // It takes over from the giant exactly where that one is.
+    if (first && this.at > END - 0.8 && this.at < END + 0.2 && goal > END - 3) this.at = damp(this.at, goal, 7, dt);
+    else if (first) this.at = goal < 0.35 && Math.abs(tale.at - LENGTH.stack - goal) < 0.6 ? Math.min(goal, tale.at - LENGTH.stack) : goal;
+    this.at = damp(this.at, goal, 7 + 30 * ss(0.25, 0, goal), dt);
+    this.tell(dt, time, first);
+  }
+
+  private tell(dt: number, time: number, first: boolean) {
     const { u, camera: cam, ctx, tale, a, b, c, d, e, up } = this;
     const { pointer, portrait } = ctx;
     const { spiral } = tale.giant;
-    const END = LENGTH.expertise;
-    const first = this.fresh;
     this.fresh = false;
-    goal *= END + 1;
-    // It takes over from the giant exactly where that one is.
-    if (first) this.at = goal < 0.35 && Math.abs(tale.at - LENGTH.stack - goal) < 0.6 ? Math.min(goal, tale.at - LENGTH.stack) : goal;
-    this.at = damp(this.at, goal, 7 + 30 * ss(0.25, 0, goal), dt);
     const s = this.at;
     const { x: w, y: h } = ctx.size;
     const aspect = w / h;
@@ -587,7 +602,7 @@ export class Paper implements Chapter {
 
     // On through the book, over the waves, with the flock, round the strip and up into the night.
     const { track, g } = this;
-    const last = ss(11.55, 12, s);
+    const last = taken(s);
     const inRing = ss(8.85, 9.1, s) * ss(10.7, 10.42, s);
     if (s > 4.5) {
       const on2 = ss(4.5, 4.66, s);
@@ -603,17 +618,16 @@ export class Paper implements Chapter {
         up.set(0, 1, 0).multiplyScalar(Math.cos(r)).addScaledVector(c.set(-d.z, 0, d.x).normalize(), Math.sin(r));
       }
       d.addScaledVector(up, -0.13 * inRing - 0.115 * ss(6.2, 6.5, s) * ss(7.7, 7.4, s)).normalize();
+      lens = by(LENS, s);
       if (last > 0) {
-        lastView(clamp((s - 12) / 6), time, ctx, g, c);
-        g.applyAxisAngle(this.hole.set(0, 1, 0), FACE).add(HOME);
-        c.applyAxisAngle(this.hole, FACE).add(HOME);
+        lens = lerp(lens, crossing(s, ctx, g, c, this.hole), last);
         a.lerp(g, last);
-        d.lerp(c.sub(a).normalize(), last).normalize();
+        d.lerp(c.sub(g).normalize(), last).normalize();
+        up.lerp(this.hole, last);
       }
       this.m.lookAt(a, b.copy(a).add(d), up);
       this.q2.setFromRotationMatrix(this.m);
       this.q.slerp(this.q2, on2);
-      lens = by(LENS, s);
     }
 
     // The hand steers the plane, and the lens follows it a little.
@@ -639,7 +653,7 @@ export class Paper implements Chapter {
     cam.quaternion.copy(this.q);
     cam.fov = this.wideOn(lens, aspect);
     cam.aspect = aspect;
-    cam.setViewOffset(w, h, -w * 0.17 * 1.05 * last * (1 - portrait), h * 0.17 * 1.05 * last * portrait, w, h);
+    cam.setViewOffset(w, h, 0, 0, w, h);
     cam.updateMatrixWorld();
     cam.updateProjectionMatrix();
     u.uDots.value = h / (2 * Math.tan((cam.fov * Math.PI) / 360));
@@ -742,7 +756,7 @@ export class Paper implements Chapter {
     }
   }
 
-  /** What the plane becomes: a boat, a bird, a lantern, one of five. */
+  /** What the plane becomes: a boat, a bird, a lantern, one of thousands. */
   private carried(s: number, time: number, at: Vector3, right: Vector3, high: Vector3, ahead: Vector3) {
     const { b, c, d, g, heroU } = this;
     const { portrait } = this.ctx;
@@ -753,7 +767,7 @@ export class Paper implements Chapter {
     this.clouds.update(s);
     this.flock.update(s, at, ahead);
     this.lamps.update(s);
-    this.hero.visible = s >= FLAT && s < 11.4;
+    this.hero.visible = s >= FLAT;
     const near = by([[FLAT, lerp(6.2, 9, portrait)], [6.7, lerp(9.5, 13, portrait)], [7.4, lerp(9.5, 13, portrait)], [7.9, lerp(7.5, 11, portrait)], [9.1, 8.5], [10.3, 8.5], [10.8, 8]], s);
     const drop = by([[FLAT, 1.6], [6.6, 0], [9.0, 0], [9.3, 1.0], [10.2, 1.0], [10.7, 0.6]], s);
     b.copy(at).addScaledVector(ahead, near).addScaledVector(right, this.lean.x * (1 - 0.35 * ss(8.9, 9.2, s))).addScaledVector(high, this.lean.y + drop);
@@ -783,20 +797,15 @@ export class Paper implements Chapter {
     const lit = ss(10.35, 10.8, s);
     if (lit > 0) this.q2.slerp(this.q3.setFromAxisAngle(c.set(0, 0, 1), 0.07 * Math.sin(time * 0.9 + 4.2)), lit);
     heroU.uBeat.value = Math.sin(time * 6.5) * lerp(0.42, 0.16, ss(0.2, 0.9, Math.sin(time * 0.6))) + 0.08;
-    const size = by([[FLAT, 2], [FLAT + 0.3, 2.5], [7.45, 2.5], [7.8, 1.9], [10.3, 1.9], [10.8, 1.5]], s);
+    let size = by([[FLAT, 2], [FLAT + 0.3, 2.5], [7.45, 2.5], [7.8, 1.9], [10.3, 1.9], [10.8, 1.5]], s);
+    // At last the visitor lets go of it: it flies on ahead and takes its place in the spiral.
+    const home = ss(11.2, 11.97, s) ** 1.4;
+    if (home > 0) {
+      size = lerp(size, this.lamps.guest(time, this.u.uLamp.value as Vector4, (this.u.uPress.value as Vector4).z, g), home);
+      b.lerp(g, home);
+    }
     this.hero.matrix.compose(b, this.q2, c.setScalar(size));
     this.hero.matrixWorldNeedsUpdate = true;
-    if (s > 11.35) {
-      const [come, close] = [ss(11.4, 12.0, s), ss(11.7, 12.2, s)];
-      this.lamps.places.forEach((p, i) => {
-        d.set((i - 2) * lerp(2.2, 1, close), 1 + Math.sin(time * 0.8 + i * 1.9) * 0.16 * (1 - close), 0).applyAxisAngle(c.set(0, 1, 0), FACE).add(HOME);
-        // The one in the middle has come all the way with the visitor.
-        if (i === 2) g.copy(b);
-        else g.set((i - 2) * 13, 74 + ((i * 7) % 5) * 3, -1040 - ((i * 5) % 7) * 4);
-        g.lerp(d, come);
-        p.set(g.x, g.y, g.z, lerp(i === 2 ? 1.5 : 1.7 * ss(11.38, 11.55, s), 1.02, close));
-      });
-    }
   }
 
   /** The titles, each in its own way, one after the other on the same sheet. */
@@ -888,14 +897,14 @@ export class Paper implements Chapter {
   behind() {
     const r = this.ctx.renderer;
     this.fit();
-    const { mesh, five } = this.lamps;
-    const on = [mesh.visible, five.visible];
-    mesh.visible = five.visible = false;
+    const { mesh } = this.lamps;
+    const on = [mesh.visible, this.hero.visible];
+    mesh.visible = this.hero.visible = false;
     r.setRenderTarget(this.shot);
     r.setClearColor(0, 1);
     r.clear();
     r.render(this.world, this.camera);
-    [mesh.visible, five.visible] = on;
+    [mesh.visible, this.hero.visible] = on;
     return this.shot.texture;
   }
 

@@ -1,12 +1,13 @@
 /**
- * First half of the Tech Stack: a drop of black magnetic liquid over the sea. The visitor's hand is the magnet. Ball,
- * needles, a cloud of nine balls, a column that stands in the sea, a ring; then it flies on over the visitor and goes
- * under far ahead, and its wave wakes the giant (chapters/tale.ts). Lengths in metres.
+ * First half of the Tech Stack: the heart of the giant. A drop of black liquid over the sea begins to beat, fire in its
+ * depth. Veins grow out of it round the visitor, nine drops hang on them; it swells, opens, and the lens goes in; it
+ * opens into a ring one flies through; then it flies on over the visitor and goes under far ahead, beats on in the dark
+ * water, and its wave wakes the giant (chapters/tale.ts). Lengths in metres.
  */
 import {
-  BufferGeometry, CustomBlending, DoubleSide, Euler, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Quaternion, RGFormat, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, ZeroFactor,
+  BufferGeometry, CustomBlending, DoubleSide, Euler, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, NearestFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, PerspectiveCamera, Quaternion, RGFormat, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, ZeroFactor,
 } from "three";
-import { BALL, type Liquid, LIQUID, MANY, NAMES, thick, VIEW } from "../liquid";
+import { BALL, LEAD, type Liquid, LIQUID, MANY, NAMES, SCOUT, thick, VIEW } from "../liquid";
 import { air, NOISE, type Ocean, SEA, SKY } from "../ocean";
 import { inscribe, type SkillSet } from "../slabs";
 import type { Chapter, Ctx } from "../types";
@@ -19,15 +20,21 @@ export const TOLD = [0, 3, 2, 4, 1];
 export const READS = [[0.31, 0.38], [0.485, 0.55], [0.735, 0.80], [0.96, 1.02], [1.295, 1.35]] as const;
 /** Here nothing is left of it: the lens looks level over the open sea. */
 export const LAST = 1.94;
-/** Width of the field that a name has on its own ball. */
-const CELL = 2.8;
-/** Middle of the cloud, and of the column, above the place of the resting ball. */
-const HIGH = [-0.75, 5.0];
-/** Between these two places in the story the ball is all under water, and there it becomes nine. */
-const UNDER = 0.622;
-const TOWER = 2.85;
+/** Width of the field that a name has on its own drop. */
+const CELL = 2.55;
+/** Middle of the hanging drops above the place of the resting ball; and of the heart while one is inside. */
+const HIGH = [0.65, 2.6];
+const INSIDE = 0.6;
+/** Radius of the heart among its veins, with the drops, and when it opens; and of the chamber. */
+const AMONG = 3.3;
+const SMALL = [1.95, 1.4];
+const GREAT = 4.2;
+const CHAMBER = 3.3;
 /** The ring at its widest. */
 const RING = 4.3;
+
+/** A ray for every pixel. */
+const WAY_IN = "varying vec3 vd; varying vec2 vLead; uniform mat4 uInv,uCam; void main(){ vLead=position.xy*.5+.5; vec4 q=uInv*vec4(position.xy,1.,1.); vd=(uCam*vec4(q.xyz/q.w,0.)).xyz; gl_Position=vec4(position.xy,1.,1.); }";
 
 type Key = { p: number; at: Vector3; to: Vector3; still?: boolean };
 
@@ -49,9 +56,14 @@ export class BlackDrop implements Chapter {
   /** Where the magnet pulls. */
   readonly pole = new Vector3();
   readonly u;
-  private view: Mesh<BufferGeometry, ShaderMaterial>;
+  /** Ball and ring, veins, the open heart: only one is drawn. */
+  private views: Mesh<BufferGeometry, ShaderMaterial>[];
   private names: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private prints: WebGLRenderTarget[];
+  /** Goes ahead of the picture with the veins (see SCOUT). */
+  private scout = new Scene();
+  private lead: WebGLRenderTarget;
+  readonly also: Scene[];
   private keys: Key[] = [];
   private shape = -1;
   /** Metres from which the whole cloud is read. */
@@ -62,16 +74,17 @@ export class BlackDrop implements Chapter {
   private n = new Vector3(0, 0, 1);
   private pv = new Vector3();
   private pull = { a: 0, v: 0 };
+  /** Metres between the visitor's hand and the skin. */
+  private gap = 9;
+  private cave = [0, 0, 0, 0];
   /** Turned by the visitor: angles and speeds, round the upright and the level axis. */
   readonly spin = { y: 0, vy: 0, x: 0, vx: 0 };
-  /** The ring opens lying flat, like a halo, and swings upright on a spring. */
-  private tip = { a: 0, v: 0 };
   private was = { x: 0, y: 0, down: false };
   private e = new Euler();
   private back = new Quaternion();
   private pace = Array.from({ length: MANY }, () => new Vector3());
-  /** 0 one ball, 1 nine, 2 a column, 3 one ball. */
-  way = 0;
+  /** How far it left the hand cold: 1 the visitor's hand is at the heart, which then beats faster. */
+  near = 0;
   private told = new Float32Array(TOLD.length);
   private a = new Vector3();
   private b = new Vector3();
@@ -88,13 +101,18 @@ export class BlackDrop implements Chapter {
     this.u = { ...ocean.u, ...liquid.s, uEye: { value: this.camera.position }, uInv: { value: new Matrix4() }, uCam: { value: new Matrix4() } };
     const tri = new BufferGeometry();
     tri.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    this.view = new Mesh(tri, new ShaderMaterial({
+    this.views = (["ball", "veins", "hollow"] as const).map((kind) => new Mesh(tri, new ShaderMaterial({
       depthTest: false, depthWrite: false, uniforms: this.u,
-      vertexShader: "varying vec3 vd; uniform mat4 uInv,uCam; void main(){ vec4 q=uInv*vec4(position.xy,1.,1.); vd=(uCam*vec4(q.xyz/q.w,0.)).xyz; gl_Position=vec4(position.xy,1.,1.); }",
-      fragmentShader: `varying vec3 vd; uniform float uPx; ${NOISE}${SEA}${SKY}${LIQUID(low)}${air(low)}${VIEW} void main(){ gl_FragColor=vec4(max(view(normalize(vd)),0.),1.); }`,
-    }));
-    this.view.frustumCulled = false;
-    this.scene.add(this.view);
+      vertexShader: WAY_IN,
+      fragmentShader: `varying vec3 vd; uniform float uPx; ${NOISE}${SEA}${SKY}${LIQUID(low, kind)}${air(low)}${VIEW} void main(){ gl_FragColor=vec4(max(view(normalize(vd)),0.),1.); }`,
+    })));
+    for (const v of this.views) v.frustumCulled = false;
+    this.scene.add(...this.views);
+    this.lead = new WebGLRenderTarget(16, LEAD, { type: HalfFloatType, format: RGFormat, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
+    this.u.tLead.value = this.lead.texture;
+    this.scout.add(new Mesh(tri, new ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { ...this.u, tLead: { value: null } }, vertexShader: WAY_IN, fragmentShader: SCOUT })));
+    this.scout.children[0].frustumCulled = false;
+    this.also = [this.scout];
     // Nine sheets, one for each ball; a whole page needs only the first.
     const n = 26;
     const sheet = new InstancedBufferGeometry();
@@ -154,14 +172,21 @@ export class BlackDrop implements Chapter {
     const { portrait } = this.ctx;
     const r = thick(RING);
     const n1 = new Vector3(lerp(-0.10, 0, portrait), -0.30, 1).normalize();
-    const n2 = new Vector3(0.64, 0.06, 0.77).normalize();
+    const n2 = new Vector3(lerp(0.24, 0, portrait), -0.02, 1).normalize();
+    // On the far wall of the chamber, as wide as the lens can see from the mouth.
+    const back = this.inside() + CHAMBER;
     return [
       { at: n1.clone().multiplyScalar(BALL), n: n1, wide: 4.5 },
-      { at: n2.clone().multiplyScalar(BALL), n: n2, wide: 4.0 },
+      { at: n2.clone().multiplyScalar(AMONG), n: n2, wide: lerp(3.5, 3.1, portrait) },
       { at: new Vector3(), n: new Vector3(0, 0, 1), wide: 3 * CELL },
-      { at: new Vector3(0, 2.4, 1.93), n: new Vector3(0, 0, 1), wide: 3.1 },
+      { at: new Vector3(0, 0, -CHAMBER), n: new Vector3(0, 0, 1), wide: Math.min(3.4, back / this.fit(1, 0.62, 0.90)) },
       { at: new Vector3(-RING, 0, r), n: new Vector3(0, 0, 1), wide: 2.75 },
     ];
+  }
+
+  /** Where the lens stands in the chamber, before its middle. */
+  private inside() {
+    return lerp(2.5, 4.4, this.ctx.portrait);
   }
 
   private write() {
@@ -175,16 +200,15 @@ export class BlackDrop implements Chapter {
     const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
     /** Before a page, d metres away, s metres aside. */
     const tall = portrait > 0.5 ? 1 : 0;
-    const lift = [0, 0, HIGH[tall], TOWER, LIFT];
+    const lift = [0, 0, HIGH[tall], INSIDE, LIFT];
     const before = (i: number, d: number, s = 0, up = 0) => c(0, lift[i], 0).add(P[i].at).addScaledVector(P[i].n, d).add(this.a.set(P[i].n.z, 0, -P[i].n.x).multiplyScalar(s)).add(this.b.set(0, up, 0));
     const mid = (i: number) => c(0, lift[i], 0).add(P[i].at);
-    const [d1, d2, d3] = [this.fit(4.5, 0.70, 0.94), this.fit(4.0, 0.66, 0.92), this.fit(2.75, 0.66, 0.92)];
+    const [d1, d2, d3] = [this.fit(4.5, 0.70, 0.94), this.fit(lerp(3.5, 3.1, portrait), 0.60, 0.88), this.fit(2.75, 0.66, 0.92)];
     // The whole cloud in the picture; the column as wide as its names need.
     const half = Math.tan((this.camera.fov * RAD) / 2);
-    const [cw, ch] = tall ? [4.2, 11] : [9.9, 6.9];
+    const [cw, ch] = tall ? [4.0, 9.6] : [10.1, 7.0];
     const far = Math.max(ch / half / 0.96, cw / (half * this.camera.aspect) / 0.96) + 1.2;
     this.far = far;
-    const near = this.fit(3.1, 0.62, 0.90);
     const E = this.out.set(C.x + lerp(1.2, 0, portrait), 0, C.z - 38);
     this.dive.set(E.x + lerp(8.8, 0.3, portrait), 0, E.z - lerp(38, 44, portrait));
     const one = before(0, d1);
@@ -195,20 +219,20 @@ export class BlackDrop implements Chapter {
       { p: 0.17, at: v(lerp(-0.6, 0, portrait), 1.3, lerp(1.5, 3, portrait)), to: v(C.x + lerp(-3.2, 0, portrait), lerp(0.7, 0.2, portrait), C.z) },
       { p: READS[0][0], at: one, to: mid(0), still: true },
       { p: READS[0][1], at: one.clone().lerp(mid(0), 0.05), to: mid(0), still: true },
-      // Close over the needles, round to the other side.
-      { p: 0.432, at: c(3.1, -0.9, 5.2), to: c(3.4, 0.3, 0.6) },
+      // The veins grow past on all sides. Up between them, and down along one to the heart.
+      { p: 0.437, at: c(lerp(5.0, 1.6, portrait), lerp(2.0, 2.4, portrait), 18.5), to: c(-0.8, 0, 3) },
       { p: READS[1][0], at: before(1, d2), to: mid(1), still: true },
       { p: READS[1][1], at: before(1, d2 * 0.94, -0.35), to: mid(1), still: true },
-      // Back, as it goes under and nine come up instead; slowly along them; then up along the column.
-      { p: 0.615, at: c(lerp(6.5, 1.5, portrait), -2.6, far * 0.66), to: c(0, -4.2, 0) },
-      { p: 0.67, at: c(lerp(3.6, 0.8, portrait), -3.5, far * 0.85), to: c(0, lerp(-2.9, 0, portrait), 0) },
-      // Low over the water, so that it shows them all a second time.
-      { p: READS[2][0], at: c(-0.7, -3.3, far), to: c(0, lerp(-3.0, 1.5, portrait), 0), still: true },
-      { p: READS[2][1], at: c(0.9, -3.3, far * 0.96), to: c(0, lerp(-3.0, 1.5, portrait), 0), still: true },
-      { p: 0.895, at: c(lerp(11, 3, portrait), -4.0, lerp(29, 33, portrait)), to: c(lerp(-1.5, 0, portrait), lerp(3.2, 3.0, portrait), 0) },
-      { p: 0.93, at: c(lerp(6.5, 2, portrait), -2.0, lerp(15, 18, portrait)), to: c(0, 3.6, 0) },
-      { p: READS[3][0], at: before(3, near), to: mid(3), still: true },
-      { p: READS[3][1], at: before(3, near * 0.96, 0, 0.12), to: mid(3), still: true },
+      // Back between them, as they swing in and drops ripen at their ends.
+      { p: 0.625, at: c(lerp(-1.6, -0.3, portrait), lerp(-0.9, -0.4, portrait), far * 0.74), to: c(0, lerp(0.4, 1.4, portrait), 0) },
+      { p: READS[2][0], at: c(-0.7, lerp(-2.4, -1.0, portrait), far), to: c(0, lerp(-0.5, HIGH[1], portrait), 0), still: true },
+      { p: READS[2][1], at: c(0.9, lerp(-2.4, -1.0, portrait), far * 0.96), to: c(0, lerp(-0.5, HIGH[1], portrait), 0), still: true },
+      // It draws everything in and swells; a mouth opens and one is inside.
+      { p: 0.885, at: c(lerp(4.6, 1.2, portrait), -1.4, lerp(15.5, 21, portrait)), to: c(0, INSIDE, 0) },
+      { p: 0.925, at: c(0.7, INSIDE - 0.1, 8.4), to: c(0, INSIDE, -1.5) },
+      { p: READS[3][0], at: c(0, INSIDE, this.inside()), to: mid(3), still: true },
+      { p: READS[3][1], at: c(0.25, INSIDE + 0.1, this.inside() - 0.3), to: mid(3), still: true },
+      { p: 1.075, at: c(-0.3, INSIDE - 0.3, 9), to: c(0, INSIDE, -4) },
       { p: 1.145, at: v(C.x + lerp(3.5, 0.8, portrait), 1.5, C.z + lerp(27, 34, portrait)), to: v(C.x, 1.6, C.z) },
       { p: 1.22, at: v(C.x + lerp(-1.5, -0.4, portrait), 1.35, C.z + lerp(35, 36, portrait)), to: v(C.x, lerp(2.2, 1.6, portrait), C.z) },
       { p: READS[4][0], at: before(4, d3), to: mid(4), still: true },
@@ -242,18 +266,16 @@ export class BlackDrop implements Chapter {
   /** Drag turns the drop, it swings on by its own weight and comes back so that the names face the visitor. */
   private twist(dt: number, q: number, first: boolean) {
     const { pointer, portrait } = this.ctx;
-    const { spin, tip, was } = this;
+    const { spin, was } = this;
     const may = ss(0.06, 0.12, q) * (1 - ss(1.35, 1.38, q));
-    // A column stands upright: it only turns.
-    const stiff = 1 - 0.94 * ss(0.82, 0.88, q) * (1 - ss(1.04, 1.08, q));
+    // Among the veins, and in the chamber, one turns it only a little: nothing may sweep through the lens.
+    const loose = Math.max(1 - ss(0.37, 0.41, q), 0.55 * ss(0.69, 0.735, q) * (1 - ss(0.80, 0.84, q)), ss(1.16, 1.22, q), 0.07 * (1 - ss(0.88, 0.91, q)));
     const drag = pointer.down && was.down && pointer.active > 0 && may > 0.5 && !first;
     const [dx, dy] = drag ? [pointer.x - was.x, pointer.y - was.y] : [0, 0];
     was.x = pointer.x;
     was.y = pointer.y;
     was.down = pointer.down;
     if (first) Object.assign(spin, { y: 0, vy: 0, x: 0, vx: 0 });
-    const flat = 1.45 * ss(1.075, 1.095, q) * (1 - ss(1.16, 1.21, q));
-    if (first) Object.assign(tip, { a: flat, v: 0 });
     if (drag && dt > 0) {
       const g = lerp(2.6, 2.1, portrait);
       spin.vy = lerp(spin.vy, Math.max(-7, Math.min(7, (dx * g) / dt)), 1 - Math.exp(-dt * 14));
@@ -268,10 +290,8 @@ export class BlackDrop implements Chapter {
       spin.y += spin.vy * d;
       spin.vx += ((pull + 1.5) * -spin.x - (loss + 0.6) * spin.vx) * d;
       spin.x = Math.max(-1.1, Math.min(1.1, spin.x + spin.vx * d));
-      tip.v += (26 * (flat - tip.a) - 6.2 * tip.v) * d;
-      tip.a += tip.v * d;
     }
-    this.liquid.turn.setFromEuler(this.e.set(-tip.a + spin.x * stiff, spin.y, 0, "XYZ"));
+    this.liquid.turn.setFromEuler(this.e.set(spin.x * loose, spin.y * loose, 0, "XYZ"));
   }
 
   /** p: how far the story has come, in sixths of its first screens; 0 … LAST. */
@@ -290,11 +310,20 @@ export class BlackDrop implements Chapter {
     this.hand = damp(this.hand, pointer.touch ? (pointer.down ? 1 : 0) : pointer.active, 2.4, dt);
     const awake = ss(0.045, 0.13, q) * (1 - ss(1.6, 1.69, q));
 
-    // Ball to ring, never less or more liquid. It overshoots a little, as heavy liquid does.
-    this.ring = RING * ss(1.085, 1.195, q) * (1 - ss(1.462, 1.545, q));
-    // Flat it hovers low over its own image; standing up it needs height.
-    let lift = LIFT * ss(1.16, 1.22, q) - 1.6 * ss(1.095, 1.155, q) * (1 - ss(1.16, 1.22, q));
-    lift += (q < UNDER ? -10.6 * ss(0.553, UNDER, q) : HIGH[tall]) * (1 - ss(0.81, 0.88, q)) + TOWER * ss(0.81, 0.88, q) * (1 - ss(1.03, 1.085, q));
+    // The heart: it gives itself to the veins, gathers again, opens, and is a ring. Always one body, nothing is swapped.
+    const drops = ss(0.655, 0.735, q) * (1 - ss(0.803, 0.855, q));
+    const grow = ss(0.385, 0.485, q) * (1 - ss(0.808, 0.876, q));
+    const hang = ss(0.575, 0.71, q);
+    const heart = q > 1.25 ? BALL : lerp(lerp(lerp(BALL, AMONG, ss(0.39, 0.46, q)), SMALL[tall], ss(0.60, 0.70, q)), GREAT, ss(0.80, 0.89, q));
+    const open = 1.45 * ss(1.09, 1.17, q);
+    const whole = ss(1.10, 1.20, q);
+    const hollow = q >= 0.876 && whole < 1;
+    this.cave[0] = hollow ? Math.max(0.001, CHAMBER * ss(0.885, 0.925, q)) : 0;
+    this.cave[1] = lerp(-1.2, 2.2, ss(0.893, 0.925, q)) + open;
+    this.cave[2] = lerp(-1.2, 2.2, ss(1.03, 1.10, q)) + open;
+    this.cave[3] = whole;
+    this.ring = RING * ss(1.05, 1.09, q) * (1 - ss(1.462, 1.545, q));
+    let lift = lerp(lerp(HIGH[tall] * ss(0.585, 0.70, q), INSIDE, ss(0.80, 0.89, q)), LIFT, ss(1.05, 1.17, q));
     // Up and over the visitor in a wide arc, then under: heavy, without haste.
     const fly = ss(1.515, 1.71, q);
     const sink = clamp((q - 1.69) / 0.12);
@@ -307,21 +336,25 @@ export class BlackDrop implements Chapter {
     this.power = near(this.power, this.held && can ? 1 : 0, this.held ? 4.2 : 2.2);
     if (this.power < 0.004) this.power = 0;
     const push = this.power;
-    // One ball, nine, a column, one ball. A strong pull draws the nine together.
-    const wide = (q < UNDER ? 0 : 1) + clamp((q - 0.815) / 0.095) + clamp((q - 1.03) / 0.052);
-    const rise = clamp((q - UNDER) / 0.108);
-    const loose = ss(0.8, 1, rise) * (1 - ss(1, 1.15, wide));
-    this.way = wide - 0.09 * push * loose * (wide > 1 ? 0 : 1);
+    const loose = ss(0.70, 0.735, q) * (1 - ss(0.795, 0.82, q));
+    // It feels the hand: the nearer, the faster it beats.
+    this.near = near(this.near, this.hand * Math.exp(-this.gap / 1.6), 2);
+    const life = ss(0.045, 0.15, q) * (1 - 0.35 * ss(1.12, 1.2, q)) * (1 - ss(1.88, 1.925, q));
     this.twist(dt, q, first);
-    const stir = awake * (0.16 + 0.10 * Math.sin(t * 0.8) + 0.75 * push + 0.55 * ss(1.09, 1.14, q) * (1 - ss(1.22, 1.28, q)) + 0.5 * ss(0.85, 0.90, q) * (1 - ss(1.04, 1.09, q)) + 0.2 * Math.min(1, Math.abs(this.spin.vy) * 0.3)) + 0.9 * ss(0.565, 0.59, q) * (1 - ss(0.60, 0.66, q)) + 0.9 * ss(1.71, 1.74, q) * (1 - ss(1.80, 1.86, q));
+    const stir = awake * (0.10 + 0.06 * Math.sin(t * 0.8) + 0.5 * push + 0.2 * Math.min(1, Math.abs(this.spin.vy) * 0.3)) + 0.9 * ss(1.71, 1.74, q) * (1 - ss(1.80, 1.86, q));
     liquid.settle(portrait);
     this.write();
     this.gather(dt, loose, first);
     liquid.step(dt, portrait, {
-      ring: this.ring, way: this.way, lift, x: (this.dive.x - liquid.home.x) * fly, z: (this.dive.z - liquid.home.z) * fly,
-      kick: ((pointer.active ? pointer.vy * 0.05 : 0) * (1 - ss(0.5, 0.6, q)) - push * 0.35) * awake, stir, calm: ss(0.04, 0.15, q) * (1 - ss(1.72, 1.90, q)),
-      rise, free: Math.max(ss(0.553, 0.565, q) * (1 - ss(0.70, 0.735, q)), ss(0.80, 0.84, q) * (1 - ss(1.05, 1.085, q)), ss(1.66, 1.69, q)), quiet: 1 - ss(1.84, LAST - 0.02, q),
+      ring: this.ring, heart, lift, grow, hang, drops: drops * (1.42 + 0.12 * push), cave: hollow ? this.cave : undefined, life, quick: 1 + 0.75 * this.near + 0.9 * push, x: (this.dive.x - liquid.home.x) * fly, z: (this.dive.z - liquid.home.z) * fly,
+      kick: ((pointer.active ? pointer.vy * 0.05 : 0) * (1 - ss(0.38, 0.42, q)) - push * 0.35 * (1 - ss(0.38, 0.42, q))) * awake, stir, calm: ss(0.04, 0.15, q) * (1 - ss(1.72, 1.90, q)),
+      free: ss(1.66, 1.69, q), quiet: 1 - ss(1.84, LAST - 0.02, q),
     });
+    // Gone under, it beats on: its light comes up through the water, until it is too deep.
+    const sunk = liquid.s.uC.value;
+    liquid.s.uSunk.value.set(sunk.x, Math.max(sunk.y, -5.5), sunk.z, (0.35 + 1.1 * liquid.thump) * ss(1.70, 1.76, q) * (1 - ss(1.86, 1.925, q)));
+    const kind = liquid.s.uMany.value ? 1 : hollow ? 2 : 0;
+    this.views.forEach((v, i) => (v.visible = i === kind));
     // The great wave starts when it touches the sea and runs out under the visitor.
     const run = clamp((q - 1.715) / 0.19);
     liquid.s.uRun.value.set(this.dive.x, this.dive.z, 72 * run, 0.42 * ss(0, 0.12, run) * (1 - ss(0.72, 1, run)));
@@ -357,7 +390,7 @@ export class BlackDrop implements Chapter {
     const own = this.hand > 0.2;
     if (own) {
       this.b.set(pointer.x, pointer.y, 0.5).unproject(cam).sub(cam.position).normalize();
-      liquid.touch(cam.position, this.b, this.want.at, this.want.n);
+      this.gap = liquid.touch(cam.position, this.b, this.want.at, this.want.n);
     } else {
       const s = this.ring > 1 ? this.ring + 1 : loose > 0.5 ? 6 : BALL * 0.62;
       this.b.set(Math.sin(t * 0.37) * s, Math.sin(t * 0.53 + 1) * s * 0.75, 0);
@@ -395,13 +428,12 @@ export class BlackDrop implements Chapter {
     this.a.copy(this.pole).add(C).addScaledVector(this.n, 4);
     this.b.copy(this.n).negate();
     liquid.touch(this.a, this.b, this.look, this.want.n);
-    const ball = (1 - ss(0.1, 1.2, this.ring)) * (this.way > 0 && this.way < 3 ? 0 : 1);
-    liquid.magnet(this.look, this.n, Math.max(0, P.a) * (1 - ss(0.05, 0.7, push) * ball) * (1 - ss(0.565, 0.59, q) * (1 - ss(0.81, 0.83, q))), 1.3 + 1.9 * push * (1 - ball), 2.2 + 4.8 * push * (1 - ball));
+    const ball = (1 - ss(0.1, 1.2, this.ring)) * (grow > 0 || hollow ? 0 : 1);
+    // Needles only where the visitor's hand is, and none where nobody is. As long as it has veins or is open, light gathers there instead.
+    const reach = Math.max(this.hand, push) * (1 - ss(0.355, 0.385, q) * (1 - ss(0.40, 0.43, q)) - ss(1.165, 1.197, q) * (1 - ss(1.205, 1.24, q)));
+    liquid.magnet(this.look, this.n, Math.max(0, P.a) * reach * (1 - ss(0.05, 0.7, push) * ball), 1.3 + 1.9 * push * (1 - ball), 2.2 + 4.8 * push * (1 - ball));
     const pages = this.pages();
-    // Needles go in before it bursts.
-    const crown = ss(0.40, 0.46, q) * (1 - ss(0.558, 0.594, q));
-    const whole = 1 - ss(0.565, 0.594, q) * (1 - ss(1.083, 1.10, q));
-    liquid.field(pages[1].n, Math.max(crown * 0.72, push * 0.98 * awake * ball * whole));
+    liquid.field(pages[0].n, push * 0.98 * awake * ball);
 
     // Names: pressed into the skin as one comes near, smooth again behind.
     let on = 0;
@@ -414,7 +446,7 @@ export class BlackDrop implements Chapter {
       if (q > (i ? READS[i - 1][1] + 0.032 : 0)) on = i;
     });
     const [a, b] = READS[on];
-    const from = on === 0 ? 0.24 : on === 3 ? a - 0.035 : a - 0.05;
+    const from = on === 0 ? 0.24 : on === 3 ? a - 0.03 : a - 0.05;
     const g = pages[on];
     liquid.page(g.at, g.n, g.wide, ss(from, a - 0.01, q) * (1 - ss(b + 0.003, b + 0.03, q)), this.glow[on], on === 2 ? 1 / this.far : 0);
     u.tText.value = this.prints[on].texture;
@@ -447,15 +479,27 @@ export class BlackDrop implements Chapter {
   }
 
   prerender() {
-    this.ocean.pass(this.ctx.renderer);
+    const { renderer: r } = this.ctx;
+    this.ocean.pass(r);
+    if (this.views[1].visible) {
+      const { camera: cam, lead } = this;
+      const wide = Math.max(16, Math.round(LEAD * cam.aspect));
+      if (lead.width !== wide) lead.setSize(wide, LEAD);
+      // Half a field, from its middle to its corner, and a little more.
+      this.u.uLeadK.value = (Math.tan((cam.fov * RAD) / 2) / LEAD) * 1.6;
+      r.setRenderTarget(lead);
+      r.render(this.scout, cam);
+      r.setRenderTarget(null);
+    }
   }
 
   dispose() {
-    this.view.geometry.dispose();
-    this.view.material.dispose();
+    this.views[0].geometry.dispose();
+    for (const v of this.views) v.material.dispose();
     this.names.geometry.dispose();
     this.names.material.dispose();
-    for (const o of this.prints) o.dispose();
+    for (const o of [...this.prints, this.lead]) o.dispose();
+    (this.scout.children[0] as Mesh<BufferGeometry, ShaderMaterial>).material.dispose();
   }
 }
 

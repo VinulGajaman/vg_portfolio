@@ -188,7 +188,7 @@ export class Shoal implements Chapter {
     const bv = "varying vec3 vd; uniform mat4 uInv,uCam; void main(){ vec4 q=uInv*vec4(position.xy,1.,1.); vd=(uCam*vec4(q.xyz/q.w,0.)).xyz; gl_Position=vec4(position.xy,1.,1.); }";
     this.back = new Mesh(tri, new ShaderMaterial({
       depthTest: false, depthWrite: false, side: DoubleSide, uniforms: u, vertexShader: bv,
-      fragmentShader: `varying vec3 vd; uniform sampler2D tVol; uniform vec2 uRes; uniform mat4 uCam,uProj; uniform float uPx; ${NOISE}${SEA}${SKY}${liquid ? LIQUID(low, true) + air(low) + VIEW : air(low)}
+      fragmentShader: `varying vec3 vd; uniform sampler2D tVol; uniform vec2 uRes; uniform mat4 uCam,uProj; uniform float uPx; ${NOISE}${SEA}${SKY}${liquid ? LIQUID(low, "rest") + air(low) + VIEW : air(low)}
       vec4 surf(vec2 p,float d,float h){ float k=uPx*23.; float l=clamp(.25*log2(d*k+1.)+.75*log2(d*d/h*k+1.),0.,7.); return textureLod(tW,p/${f(TILE)},l)+textureLod(tW,(p.yx*vec2(1.,-1.)+uTime*.2)/${f(TILE * 0.37)},l+.6)*vec4(.55,.55,0.,0.); }
       void main(){
         vec3 d=normalize(vd); float wet=wetness(d); vec3 c=vec3(0.);

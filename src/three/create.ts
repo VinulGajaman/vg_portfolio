@@ -145,7 +145,6 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   };
   make(drop);
   await breathe();
-  const measured = liquid.prepare(breathe);
 
   const [rock_c, rock_n, rock_r, rock_g, pcb_mask, pcb_glow, pcb_ao, ...moons] = (await files) as Texture[];
   const [stone, shaft, pcb] = await extra.models;
@@ -265,7 +264,6 @@ export async function createJourney(canvas: HTMLCanvasElement, tier: Tier, quiet
   engine.measure();
   engine.resize();
   await breathe();
-  await measured;
   const [ofDrop, ofMoon, ofGiant, ofBoard, ofDrive, ofCinema, ofRise, ofLast] = making;
   const [about2, stack2, expertise2, process2, work2, experience2, contact2] = engine.slots;
   // The black drop takes the longest: its chapter comes last.

@@ -3,6 +3,7 @@
  * rises the stone giant with four stones. Only one of them is ever simulated and drawn. They meet where the picture of
  * both is the same: the open sea, seen level.
  */
+import { PULSE } from "../liquid";
 import type { SkillSet } from "../slabs";
 import { DROP_PART, fromStory, LENGTH, SCREENS, toStory } from "../script";
 import type { Ocean } from "../ocean";
@@ -23,8 +24,8 @@ export class Tale implements Chapter {
   readonly drop: BlackDrop;
   readonly giant: Giant;
   readonly parts: Chapter[];
-  /** The needles, the names on the nine, the ring, and the giant close by. */
-  readonly shots = [2.35, 4.8, 6.3, 10.5, 12.4].map((x) => toStory("stack", x / (LENGTH.stack + 1)));
+  /** The ball, the veins, the names on the drops, the open heart, the ring, and the giant close by. */
+  readonly shots = [1.9, 2.8, 4.0, 5.0, 6.8, 10.5, 12.4].map((x) => toStory("stack", x / (LENGTH.stack + 1)));
   /** Screens scrolled, followed softly; and which part is on. */
   at = 0;
   on: "drop" | "giant" = "drop";
@@ -96,6 +97,8 @@ export class Tale implements Chapter {
       this.drop.update(dropAt(x), dt, time);
     } else {
       this.giant.base.copy(this.drop.end());
+      // The same heart, the same rhythm, now under the stone.
+      this.giant.beats = this.drop.liquid.beats += dt * PULSE;
       this.giant.update((giantAt(x) * 6) / (SCREENS.stack + 1), dt, time);
     }
   }

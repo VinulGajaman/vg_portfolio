@@ -38,6 +38,8 @@ export interface Chapter {
   /** Which of its links lies there (NDC), or -1. */
   link?(x: number, y: number): number;
   release?(): void;
+  /** Where the neighbour takes over from the very same picture: has it told its story to the end (1), or back to its beginning (-1)? Until then it stays, and its p goes on beyond 1 or below 0. */
+  finished?(way: 1 | -1): boolean;
   /** First frame after being away. */
   enter?(p: number): void;
   /** First frame without it. */

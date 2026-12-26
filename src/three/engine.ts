@@ -207,8 +207,9 @@ export class Engine {
     if (ms > ROOM) f.dpr = Math.min(f.dpr, Math.max(this.least, this.maxDpr * Math.sqrt(ROOM / ms)));
   }
 
-  private progress(s: Slot, y: number, vh: number) {
-    return toStory(s.id, clamp((y + vh - s.top) / (s.height + vh)));
+  private progress(s: Slot, y: number, vh: number, free = false) {
+    const p = (y + vh - s.top) / (s.height + vh);
+    return toStory(s.id, free ? p : clamp(p));
   }
 
   /** Returns false when nothing of the journey is on screen. */
@@ -240,8 +241,15 @@ export class Engine {
     const mix = intro ? (scrollY + vh - this.slots[0].top) / vh : next ? clamp((scrollY + vh - next.top) / vh) : 0;
     // "cut": the next chapter opens on the very picture this one ends with, so it can take over at once.
     const cut = !intro && mix > 0 && next?.into === "cut";
-    const a = intro || cut ? null : this.slots[i];
-    const b = intro ? this.slots[0] : mix > 0 ? next : null;
+    let a = intro || cut ? null : this.slots[i];
+    let b = intro ? this.slots[0] : mix > 0 ? next : null;
+    // The scene that is on stays until it has told all of it, however fast the page was scrolled.
+    const on = this.lastSeen.size === 1 ? [...this.lastSeen][0] : null;
+    const to1 = !intro && on && (a === null || b === null) ? (a ?? b) : null;
+    const way = to1 && on ? this.slots.indexOf(to1) - this.slots.indexOf(on) : 0;
+    const stays = (way === 1 && to1!.into === "cut") || (way === -1 && on!.into === "cut") ? on!.chapter.finished?.(way as 1 | -1) === false : false;
+    if (stays) [a, b] = [on, null];
+    const share = stays ? 0 : cut ? 1 : mix;
     const seen = new Set<Slot>();
     for (const s of this.lastSeen) if (s !== a && s !== b) s.chapter.leave?.();
     this.renderer.info.reset();
@@ -253,7 +261,7 @@ export class Engine {
     for (const s of [a, b]) {
       if (!s) continue;
       seen.add(s);
-      const q = this.progress(s, scrollY, vh);
+      const q = this.progress(s, scrollY, vh, stays);
       if (!this.lastSeen.has(s)) s.chapter.enter?.(q);
       s.chapter.update(q, step, this.time);
       s.chapter.camera.updateProjectionMatrix();
@@ -274,7 +282,7 @@ export class Engine {
     GRADE.uLift.value = 0.2 * open;
     GRADE.uFilm.value = open;
     const only = seen.size === 1 ? (a ?? b)!.chapter : null;
-    if (!only?.covered) this.post.output(this.renderer, this.time, cut ? 1 : mix, b?.into ?? "fade", intro, to(a), to(b));
+    if (!only?.covered) this.post.output(this.renderer, this.time, share, b?.into ?? "fade", intro, to(a), to(b));
     if (only?.overlay?.visible) {
       this.renderer.setRenderTarget(null);
       this.renderer.render(only.overlay, only.camera);

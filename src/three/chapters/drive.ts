@@ -21,11 +21,12 @@ import { specks, world, type U } from "../drive/world";
 import { NOISE } from "../glsl";
 import type { Ocean } from "../ocean";
 import { Fullscreen } from "../post";
-import { DRIVE, ROAD } from "../script";
+import { PAPER, DRIVE, ROAD } from "../script";
 import type { Chapter, Ctx } from "../types";
 import { clamp, damp, lerp, ss } from "../util";
 import { COUNT as SHEETS } from "../cinema/trace";
 import { HUB } from "../paper/lamps";
+import { crossing } from "../paper/crossing";
 import { HOME, type Paper } from "./paper";
 
 /** The lanterns of the last picture hang so high over the car. */
@@ -148,12 +149,9 @@ export class Drive implements Chapter {
   private up = new Vector3();
   private one = new Vector3(1, 1, 1);
   private prev = new Matrix4();
-  private five = Array.from({ length: 5 }, () => new Vector4());
   outside = 1;
   /** It has not driven off yet. */
   private standing = true;
-  /** Where the five big ones lie on the water. */
-  private rest = Array.from({ length: 5 }, () => new Vector3());
   /** How far the wheel of lanterns has turned by itself, and how fast. */
   private spin = 0;
   private spinV = 0;
@@ -173,7 +171,7 @@ export class Drive implements Chapter {
     const u: U = (this.u = {
       uEye: { value: cam.position }, uEyeP: { value: new Vector3() }, uEyeC: { value: new Vector3() }, uTime: { value: 0 }, uSun: { value: new Vector3(0, 0.1, -1).normalize() }, uDawn: { value: 0 },
       uCar: { value: this.place }, uCarI: { value: new Matrix4() }, uCarR: { value: new Matrix3() }, uHead: { value: 0 }, uA: { value: 0 }, uRow: { value: 0 }, uP: { value: new Matrix4() }, uD: { value: new Matrix4() }, uPaper: { value: 1 },
-      uTip: { value: 0 }, uCalm: { value: 0 }, uRing: { value: new Vector4() }, uHub: { value: new Vector3() }, uWave: { value: new Vector2() }, uFall: { value: new Vector2(1, 0) }, uLand: { value: new Vector3() }, uPush: { value: new Vector4() }, uTurn: { value: new Vector2(1, 0) }, uFiveTo: { value: this.five }, uLc: { value: vecs(NEAR) }, uLw: { value: vecs(HAZY) }, uDash: { value: 0 }, uIn: { value: 0 }, uPass: { value: 0 }, uVel: { value: new Vector3() }, uOpen: { value: 0 }, uHaze: { value: new Vector3() },
+      uTip: { value: 0 }, uCalm: { value: 0 }, uRing: { value: new Vector4() }, uHub: { value: new Vector3() }, uWave: { value: new Vector2() }, uFall: { value: new Vector2(1, 0) }, uLand: { value: new Vector3() }, uPush: { value: new Vector4() }, uTurn: { value: new Vector2(1, 0) }, uLc: { value: vecs(NEAR) }, uLw: { value: vecs(HAZY) }, uDash: { value: 0 }, uIn: { value: 0 }, uPass: { value: 0 }, uVel: { value: new Vector3() }, uOpen: { value: 0 }, uHaze: { value: new Vector3() },
       uRock: { value: 1 }, uDusk: { value: 0 }, uFog: { value: 0 }, uFlow: { value: 0 }, ...SHORE(), tCau: { value: null }, uN: { value: 0 }, uWP: { value: vecs(SHEETS) }, uWR: { value: vecs(SHEETS) }, uWS: { value: vecs(SHEETS) }, uWH: { value: vecs(SHEETS) }, tPic: { value: null }, uPic: { value: new Vector4(12.8, 7.2, 1, 1) },
       tPaper: { value: null }, tMir: { value: this.mirror.texture }, uMirror: { value: 0 }, uRes: { value: new Vector2() }, tRockC: { value: ctx.textures.rock_c }, tRockN: { value: ctx.textures.rock_n }, tW: ocean.u.tW as U[string], uInv: { value: cam.projectionMatrixInverse }, uCam: { value: cam.matrixWorld },
     });
@@ -249,13 +247,21 @@ export class Drive implements Chapter {
     this.paper.enter();
   }
 
+  /** Back to the paper film only when all of its own beginning has been rewound. */
+  finished(way: 1 | -1) {
+    return way > 0 || this.at <= 0.04 || this.at > 2.5;
+  }
+
   update(goal: number, dt: number, time: number) {
     const { u, ctx, camera: cam, car, a, b, c, d, up, paper } = this;
     const { pointer, portrait, size } = ctx;
     const first = this.fresh;
     this.fresh = false;
     goal *= DRIVE + 1;
-    this.at = first ? goal : damp(this.at, goal, 7, dt);
+    // It takes over from the paper film exactly where that one is.
+    const ended = this.paper.at - PAPER;
+    if (first) this.at = ended >= 0 && ended < 0.7 && goal < 3 ? damp(ended, goal, 7, dt) : goal;
+    else this.at = damp(this.at, goal, 7, dt);
     // The car follows the scroll with its own weight. On its way out to the pier everything keeps to the car.
     const sd = this.shore.follow(this.at, dt, first);
     const s = this.surf ? lerp(this.at, sd, ss(LOCK - 0.5, 10.3, this.at)) : this.at;
@@ -350,9 +356,9 @@ export class Drive implements Chapter {
     this.spin += this.spinV * dt * (s > 0.5 ? 1 : 0);
     if (s > 0.5) this.spin -= Math.PI * 2 * Math.round(this.spin / (Math.PI * 2));
     else if (s < 0.12) this.spin = 0;
-    const spun = this.spin * ss(0.12, 0.5, s);
+    const spun = this.spin * ss(0.08, 1.05, s);
     const tip = u.uTip.value as number;
-    (u.uRing.value as Vector4).set(ss(0.5, 1.25, s) * ss(3.7, 2.4, s), spun, ss(1.9, 1.0, s), tip * 60 + time * 6);
+    (u.uRing.value as Vector4).set(ss(0.12, 0.8, s) * ss(3.7, 2.4, s), spun, ss(1.9, 1.0, s), tip * 60 + time * 6);
     // While it comes undone the spiral moves out over the bay. From the ends of its arms it falls into the open water, beside the road and a little behind the car.
     if (this.standing) {
       const hub = (u.uHub.value as Vector3).copy(HUB).applyMatrix4(u.uP.value as Matrix4);
@@ -388,14 +394,13 @@ export class Drive implements Chapter {
     (u.uHaze.value as Vector3).set(lerp(0.12, 0.5, dawn), lerp(0.042, 0.2, dawn), lerp(0.03, 0.12, dawn));
 
     // Where it was before is good enough for the rest of this picture.
-    if (s < 1.6) paper.update(12 / 13, dt, time);
+    if (s < 1.6) paper.show(PAPER + s, dt, time);
     this.lanterns(s, time, dist);
     if (surf && shore.locked) this.near();
     this.touch(s, px, py, dt);
 
     // The lens.
     let lens: number;
-    let shift = 0;
     if (s < SEAT) {
       a.set(along(s, 1) * lerp(1, 0.8, portrait * this.outside), along(s, 2), along(s, 3) * lerp(1, 1.12, portrait * this.outside));
       b.set(along(s, 4), along(s, 5), along(s, 6));
@@ -410,15 +415,14 @@ export class Drive implements Chapter {
       this.m.lookAt(a, b, up.set(0, 1, 0));
       this.q.setFromRotationMatrix(this.m);
       lens = along(s, 7);
-      const on = ss(0.1, 1.05, s);
+      const on = ss(0.75, 1.3, s);
       if (on < 1) {
-        // Exactly where the paper film left it, then down with the wheel.
-        this.m.copy(u.uP.value as Matrix4).premultiply(this.local.copy(this.road).invert()).multiply(paper.camera.matrixWorld);
+        // The flight that began in the paper film: up to the spiral, round, and down with the lanterns.
+        lens = lerp(crossing(PAPER + s, this.ctx, c, b, up), lens, on);
+        this.m.lookAt(c, b, up).setPosition(c).premultiply(u.uP.value as Matrix4).premultiply(this.local.copy(this.road).invert());
         this.m.decompose(c, this.q2, d);
         a.lerpVectors(c, a, on);
-        this.q.copy(this.q2.slerp(this.q, ss(0.1, 0.8, s)));
-        lens = lerp(36, lens, on);
-        shift = 1 - ss(0.1, 0.8, s);
+        this.q.copy(this.q2.slerp(this.q, on));
       }
       this.m.copy(this.road);
     } else {
@@ -448,7 +452,7 @@ export class Drive implements Chapter {
     // The row of stones looks farther with the same lens.
     cam.near = 0.05;
     cam.far = 3000;
-    cam.setViewOffset(size.x, size.y, -size.x * 0.17 * 1.05 * shift * (1 - portrait), size.y * 0.17 * 1.05 * shift * portrait, size.x, size.y);
+    cam.setViewOffset(size.x, size.y, 0, 0, size.x, size.y);
     cam.updateMatrixWorld();
     cam.updateProjectionMatrix();
     (u.uEyeC.value as Vector3).copy(cam.position).applyMatrix4(u.uCarI.value as Matrix4);
@@ -460,7 +464,7 @@ export class Drive implements Chapter {
       this.m.multiplyMatrices(u.uD.value as Matrix4, cam.matrixWorld).decompose(e.position, e.quaternion, d);
       e.fov = cam.fov;
       e.aspect = aspect;
-      e.setViewOffset(size.x, size.y, cam.view!.offsetX, cam.view!.offsetY, size.x, size.y);
+      e.setViewOffset(size.x, size.y, 0, 0, size.x, size.y);
       e.updateMatrixWorld();
       e.updateProjectionMatrix();
     }
@@ -565,7 +569,7 @@ export class Drive implements Chapter {
 
   /** Where the lanterns are, and which of them are near enough to light the car and the mist. */
   private lanterns(s: number, time: number, dist: number) {
-    const { u, a, b, c, d, five } = this;
+    const { u, a, b, c, d } = this;
     const { posts, away } = this.lights;
     const hub = u.uHub.value as Vector3;
     const land = u.uLand.value as Vector3;
@@ -610,7 +614,6 @@ export class Drive implements Chapter {
         }
       }
     }
-    // The five big ones go first, down to the water at the side of the road, and stay there.
     const near = u.uLc.value as Vector4[];
     const hazy = u.uLw.value as Vector4[];
     const low = this.ctx.tier === "low";
@@ -619,23 +622,14 @@ export class Drive implements Chapter {
     const ring = u.uRing.value as Vector4;
     let n = 0;
     let h = 0;
-    (this.paper.lamps.places as Vector4[]).forEach((v, i) => {
-      if (this.standing) this.rest[i].set(40 + 9 * i, 0, 34 - 13 * i).applyMatrix4(this.place).setY(0.85);
-      const come = ss(0.1 + i * 0.05, 1.45 + i * 0.12, s);
-      a.copy(this.rest[i]);
-      a.x += Math.sin(time * 0.3 + i) * 0.8;
-      a.y += 0.14 * Math.sin(time * 0.9 + i * 2);
-      five[i].set(a.x, a.y, a.z, 2 + come);
-      if (!intro) return;
-      b.set(v.x, v.y, v.z).applyMatrix4(u.uP.value as Matrix4).lerp(a, come);
-      hazy[h++].set(b.x, b.y, b.z, 0.8 * come * ss(4.1, 3.4, s));
+    for (let i = 0; intro && i < 5; i++) {
       // Two lights that sink with the stream, for the car; the others for the damp air round it.
       const t = (time * 0.35 + i / 5) % 1;
       const f = t * t * (2 - t);
       const g = 1 - f;
       a.copy(hub).multiplyScalar(g * g * g).addScaledVector(c.set(hub.x, lerp(hub.y, land.y, 0.42), hub.z), 3 * g * g * f).addScaledVector(c.copy(land).setY(land.y + 26), 3 * g * f * f).addScaledVector(land, f * f * f);
       hazy[h++].set(a.x, a.y, a.z, 24 * ring.x * ss(2.7, 1.9, s) * ss(0, 0.15, t) * ss(1, 0.85, t));
-    });
+    }
     // The hand holds a light of its own over the paint.
     if (intro) near[n++].copy(this.held);
     for (let i = -1; n < NEAR; i++)
@@ -734,6 +728,8 @@ export class Drive implements Chapter {
       r.render(all, cam);
       return;
     }
+    // The scenes further on switch the pier and its sea off, and the page can come here without passing the pier: whoever draws them switches them on.
+    for (const o of [...pier.solid, pier.sea]) o.visible = true;
     // One sea thins out over the other.
     shore.other(cam, false, (eye) => only(pier.all, (o) => pier.solid.has(o) || (o === pier.sea && share > 0), () => r.render(pier.all, eye)));
     const late = new Set<Object3D>([car.glass, dust]);

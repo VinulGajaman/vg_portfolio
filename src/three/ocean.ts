@@ -69,7 +69,9 @@ export const air = (low: boolean) => /* glsl */ `
       #define MIRROR(r,p,s,sg,t) sky(r)
       #define SHADE(p) 1.
       #endif
+      #ifndef FOAM
       #define FOAM(c,p,t,s)
+      #endif
       #ifndef HIT
       #define HIT(t)
       #endif
@@ -86,7 +88,7 @@ export const air = (low: boolean) => /* glsl */ `
         vec3 n=normalize(vec3(-s.x,1.,-s.y)); n=normalize(n-d*max(dot(n,d)+.015,0.)); float cv=max(dot(-d,n),.015); float F=.02+.98*pow(1.-cv,5.*exp(-2.69*sg))/(1.+22.7*pow(sg,1.5));
         vec3 r=reflect(d,n); r.y=abs(r.y)+sg*.55; r=normalize(r); vec3 h=normalize(uS-d); vec2 z=h.xz/h.y+s; float P=exp(-dot(z,z)/(2.*v))/(6.2832*v);
         vec3 a_; vec3 lit=normalize(vec3(uS.x,0.,uS.z)); float crest=smoothstep(-.12,.30,w.a)*pow(max(dot(normalize(vec3(d.x,0.,d.z)),lit),0.),6.);
-        a_=MIRROR(r,p,s,sg,t)*F+(vec3(.0085,.0070,.0060)+uSunC*vec3(.055,.017,.0045)*crest*SHADE(p))*(1.-F)+min(uSunC*P*F*.0042/max(cv,.10),vec3(9.))*SHADE(p); FOAM(a_,p,t,s) HIT(t) return mix(a_,sky(normalize(vec3(d.x,.004,d.z))),1.-exp(-t*VEIL));
+        float sh=SHADE(p); a_=MIRROR(r,p,s,sg,t)*F+(vec3(.0085,.0070,.0060)+uSunC*vec3(.055,.017,.0045)*crest*sh)*(1.-F)+min(uSunC*P*F*.0042/max(cv,.10),vec3(9.))*sh; FOAM(a_,p,t,s) HIT(t) return mix(a_,sky(normalize(vec3(d.x,.004,d.z))),1.-exp(-t*VEIL));
       }
 `;
 

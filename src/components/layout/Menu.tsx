@@ -98,7 +98,7 @@ export function Menu() {
             }
             transition={reduce ? fade : SPRING.springUI}
           >
-            <div className="my-auto flex flex-col gap-[80px] py-[96px]">
+            <div className="my-auto flex flex-col gap-[clamp(28px,4vh,40px)] pt-[84px] pb-7 md:gap-[min(80px,8vh)] md:py-[min(96px,11vh)]">
               <ul className="flex flex-col gap-1" onPointerLeave={() => setHovered(null)}>
                 {navLinks.map((l, i) => {
                   const delay = Math.min(i * STAGGER.menu, STAGGER.menuCap);

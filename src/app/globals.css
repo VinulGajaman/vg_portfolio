@@ -229,7 +229,7 @@ html.has-cursor [data-cursor="play"] * {
 @utility type-menu-link {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 54px;
+  font-size: min(54px, 14vw);
   line-height: 1;
   letter-spacing: 0;
   text-wrap: balance;

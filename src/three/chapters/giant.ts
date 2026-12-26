@@ -205,6 +205,8 @@ const PATH: Omit<Stand, "right">[] = [
 ];
 
 export class Giant implements Chapter {
+  /** Beats of the heart so far, given by the tale. */
+  beats = 0;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(38, 1, 0.3, 900);
   readonly fov = 38;
@@ -299,7 +301,7 @@ export class Giant implements Chapter {
       ...ocean.u,
       uEye: { value: this.camera.position }, uInv: { value: new Matrix4() }, uCam: { value: new Matrix4() }, uClip: { value: new Vector2(this.camera.near, this.camera.far) },
       uG: { value: new Vector3(0, -SUNK, -FAR) }, uTurn: { value: new Vector3() }, uFog: { value: 0 }, uSwell: { value: 0 }, uTop: { value: 0 }, uAge: { value: 0 }, uRing: { value: this.rings }, uGust: { value: 0 }, uFront: { value: 0 }, uChurn: { value: 0 },
-      tMir: { value: this.mirror.texture }, uMirM: { value: this.seen }, uShut: { value: 1 }, uPour: { value: 0 }, uHeat: { value: 0 }, uGlow: { value: 0 }, uE0: { value: new Vector3() }, uE1: { value: new Vector3() },
+      tMir: { value: this.mirror.texture }, uMirM: { value: this.seen }, uShut: { value: 1 }, uPour: { value: 0 }, uHeat: { value: 0 }, uHeart: { value: new Vector2() }, uGlow: { value: 0 }, uE0: { value: new Vector3() }, uE1: { value: new Vector3() },
       uDeep: { value: 0 }, uVeil: { value: 0 }, tNear: { value: null as unknown }, tFar: { value: null as unknown }, uScreen: { value: new Vector2(1, 1) }, uSoft: { value: new Vector2(1, 1) }, uView: { value: new Matrix4() },
       tG: { value: ctx.textures.rock_g }, tCast: { value: this.shadow.depthTexture }, uCastM: { value: new Matrix4() }, uKey: { value: KEY }, uGaze: { value: this.gaze }, uPupil: { value: 0.17 }, uIn: { value: null as unknown }, uWind: { value: 0 }, uMouth: { value: new Vector3() }, uOut: { value: new Vector3(0, 0, 1) },
       uHole: { value: new Vector4(0, 0, 0, 1) }, uAspect: { value: 1 }, uCore: { value: 0 }, uBlast: { value: 0 }, uDots: { value: 1000 }, uShow: { value: 0 },
@@ -328,7 +330,9 @@ export class Giant implements Chapter {
       uniforms: u,
       vertexShader: `${BODY} varying vec3 vP,vL,vN; varying vec4 vK; varying float vF;
       void main(){ vec3 l; vec3 p=body(l); vL=p; vN=normal; vF=length(l)*uShut; vK=vec4(aRock.w/4000.,aLid.w/127.,aFace.w,0.); vP=place(p); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
-      fragmentShader: `varying vec3 vP,vL,vN; varying vec4 vK; varying float vF; uniform float uPour,uHeat,uGlow,uDeep; uniform vec3 uE0,uE1; ${lit}${VEILED}${STONE}${SHADOW(low)}
+      fragmentShader: `varying vec3 vP,vL,vN; varying vec4 vK; varying float vF; uniform float uPour,uHeat,uGlow,uDeep; uniform vec2 uHeart; uniform vec3 uE0,uE1; ${lit}${VEILED}${STONE}
+      /* Boom, boom, and a rest: as in liquid.ts. */
+      float beat(float k){ k=fract(k); float a=k/.11, b=max(k-.29,0.)/.12; return a*a*exp(2.-2.*a)+.72*b*b*exp(2.-2.*b); }${SHADOW(low)}
       /* Highlight of a rough surface (GGX). */
       float shine(vec3 n,vec3 V,vec3 l,float r){ vec3 h=normalize(l-V); float a=r*r, nh=max(dot(n,h),0.), d=nh*nh*(a*a-1.)+1., nl=max(dot(n,l),0.), nv=max(-dot(n,V),.05), k=a*.5+.06; return nl*a*a/(12.566*d*d)/((nl*(1.-k)+k)*(nv*(1.-k)+k))*(.04+.96*pow(1.-max(dot(h,l),0.),5.)); }
       void main(){
@@ -365,6 +369,8 @@ export class Giant implements Chapter {
         c=mix(c,vec3(.105,.082,.072)*occ+KEYC*key*.030+sun*(.05+.60*pow(max(dot(V,uS),0.),4.))*open*.5,run*.34);
         // Its breath fans the fire inside.
         float vein=exp(-pow(vK.x/.20,2.))*smoothstep(.35,.7,vn(vL.xy*.23+vL.z*.2)); c+=vec3(1.,.20,.022)*vein*uHeat*(1.1+.5*sin(uTime*5.+vL.y*.8));
+        // The heart it swallowed: with every beat its fire climbs through the cracks from below.
+        if(uHeart.y>.002){ float climb=length(vec3(vL.x*.8,vL.y+34.,vL.z)), go=beat(uHeart.x-climb*.0052), open2=smoothstep(.30,.62,vn(vL.xy*.115+vL.z*.09)); c+=(vec3(1.,.165,.014)*(exp(-pow(vK.x/.62,2.))*.20+exp(-pow(vK.x/.17,2.))*1.25)+vec3(1.,.36,.085)*exp(-pow(vK.x/.08,2.))*.8)*open2*(.16+go)*uHeart.y; }
         gl_FragColor=vec4(max(veiled(haze(c,V,dist),tNear),0.),1.); }`,
     }));
     // What the lit clouds see of it: the picture in which every point of the rock looks up whether it lies in shadow.
@@ -530,6 +536,8 @@ export class Giant implements Chapter {
     const moving = clamp(this.speed / 14) * ss(0.02, 0.12, up);
     this.wet = first ? 0.22 * up : this.wet < moving ? damp(this.wet, moving, 4, dt) : damp(this.wet, 0.22 * up, 0.22, dt);
     u.uPour.value = this.wet;
+    // Strong while it wakes; quiet once it speaks.
+    u.uHeart.value.set(this.beats % 1, 1 - 0.72 * ss(CALL - 0.03, SPEAK, p));
     if (first) this.rings.fill(0);
     // Newest first; a new entry every second, sliding smoothly in between.
     this.age += dt;

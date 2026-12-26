@@ -43,6 +43,7 @@ export const mailto = `mailto:${site.email}`;
 export const navLinks = [
   { label: "Home", anchor: "hero" },
   { label: "About", anchor: "about" },
+  { label: "Tech Stack", anchor: "stack" },
   { label: "Expertise", anchor: "expertise" },
   { label: "Approach", anchor: "process" },
   { label: "Work", anchor: "work" },
@@ -142,6 +143,7 @@ export const footer = {
       links: [
         { label: "Home", anchor: "hero" },
         { label: "About", anchor: "about" },
+  { label: "Tech Stack", anchor: "stack" },
         { label: "Work", anchor: "work" },
         { label: "Experience", anchor: "experience" },
       ],
@@ -178,10 +180,10 @@ export const aboutMoon = {
   cv: "Read my CV",
 } as const;
 
-/** What the visitor can do in the Tech Stack: with the black drop, then with the stones. */
+/** What the visitor can do in the Tech Stack: with the beating heart, then with the stones. */
 export const dropHint = {
-  mouse: "Your hand is the magnet. Drag to spin it, hold for full power.",
-  touch: "Your finger is the magnet. Swipe to spin it, hold for full power.",
+  mouse: "Come close and the heart beats faster. Drag to turn it, hold to make it race.",
+  touch: "Touch it and the heart beats faster. Swipe to turn it, hold to make it race.",
 } as const;
 
 /** The night drive: round the car, and at the wheel. */
